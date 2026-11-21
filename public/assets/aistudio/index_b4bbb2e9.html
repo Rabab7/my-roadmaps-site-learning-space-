@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f5f7fb" />
+  <title>My Learning Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">L</div>
+        <div>
+          <strong>Learning Space</strong>
+          <span>My personal roadmap</span>
+        </div>
+      </div>
+
+      <p class="side-label">MY LEARNING PATHS</p>
+      <nav id="subjectNav" class="subject-nav"></nav>
+
+      <div class="sidebar-bottom">
+        <button id="themeBtn" class="sidebar-action">☾ <span>Toggle theme</span></button>
+        <button id="exportBtn" class="sidebar-action">↓ <span>Export my progress</span></button>
+        <label class="sidebar-action import-label">
+          ↑ <span>Import progress</span>
+          <input id="importInput" type="file" accept="application/json" hidden />
+        </label>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">YOUR PERSONAL LEARNING JOURNEY</p>
+          <h1 id="pageTitle">My Learning Dashboard</h1>
+          <p id="pageSubtitle">Learn consistently. Track every step.</p>
+        </div>
+        <div class="topbar-date" id="todayLabel"></div>
+      </header>
+
+      <section id="dashboard" class="dashboard">
+        <div class="welcome-card">
+          <div>
+            <span class="welcome-kicker">KEEP MOVING FORWARD</span>
+            <h2>Small steps. Big progress.</h2>
+            <p>Your learning progress, all in one place.</p>
+          </div>
+          <div class="welcome-symbol">✦</div>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span class="stat-label">Overall progress</span>
+            <strong id="overallProgress">0%</strong>
+            <div class="progress-track"><div id="overallBar" class="progress-fill"></div></div>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Completed lessons</span>
+            <strong id="completedLessons">0</strong>
+            <span class="stat-note">Across all learning paths</span>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Resources studied</span>
+            <strong id="completedResources">0</strong>
+            <span class="stat-note">Videos, articles and more</span>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Exercises completed</span>
+            <strong id="completedExercises">0</strong>
+            <span class="stat-note">Practice makes progress</span>
+          </article>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">YOUR ROADMAPS</p>
+            <h2>Learning paths</h2>
+          </div>
+        </div>
+        <div id="pathCards" class="path-grid"></div>
+        <div id="dashboardMilestones" class="milestone-list"></div>
+      </section>
+
+      <section id="subjectPage" class="subject-page hidden">
+        <div id="subjectOverview" class="subject-overview"></div>
+        <div id="subjectMilestones" class="milestone-list"></div>
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="Search lessons..." />
+          <select id="levelFilter">
+            <option value="all">All levels</option>
+          </select>
+          <select id="statusFilter">
+            <option value="all">All lessons</option>
+            <option value="completed">Completed</option>
+            <option value="incomplete">Not completed</option>
+          </select>
+        </div>
+        <div id="levelsContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

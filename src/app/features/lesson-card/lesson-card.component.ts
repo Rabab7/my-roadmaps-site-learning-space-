@@ -1,0 +1,560 @@
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { OTHER_CATEGORY_ORDER, getOtherResourceSuggestions } from '../../core/data/curriculum.data';
+import type {
+  LessonItem,
+  ResourceCategory,
+  ResourceLanguage,
+  TrackedResourceItem,
+} from '../../core/models/curriculum.models';
+import { TrackerStoreService } from '../../core/services/tracker-store.service';
+
+interface CategoryGroup {
+  category: ResourceCategory;
+  items: TrackedResourceItem[];
+}
+
+@Component({
+  selector: 'app-lesson-card',
+  standalone: true,
+  imports: [FormsModule],
+  template: `
+    <article
+      class="lesson-card"
+      [class.completed]="isCompleted()"
+      [class.is-focused]="focused()"
+      [attr.data-lesson-card]="lesson().id"
+    >
+      <div class="lesson-heading">
+        <input
+          class="lesson-check"
+          type="checkbox"
+          [checked]="isCompleted()"
+          [attr.aria-label]="'Mark ' + lesson().title + ' as completed'"
+          (change)="store.toggleLesson(lesson().id, $any($event.target).checked)"
+        />
+
+        <div class="lesson-main">
+          <div class="lesson-title-line">
+            <h4>{{ lesson().title }}</h4>
+            <span class="lesson-meta-line">
+              {{ lesson().difficulty }} · <span class="tabular">{{ lesson().studyTime }}</span>
+            </span>
+          </div>
+          <p>{{ lesson().description }}</p>
+
+          @if (status() === 'completed') {
+            <div class="lesson-status-line is-done">✓ Lesson completed</div>
+          } @else if (status() === 'in-progress') {
+            <div class="lesson-status-line is-active">◐ In progress</div>
+          }
+        </div>
+      </div>
+
+      <div class="lesson-details">
+        <details
+          class="lesson-accordion"
+          [open]="guideOpen()"
+          (toggle)="guideOpen.set($any($event.target).open)"
+        >
+          <summary>
+            What You Will Learn &amp; Practical Checklist ({{ lesson().learningOutcomes.length }} outcomes)
+          </summary>
+          <div class="lesson-learning-guide">
+            <div class="learning-guide-column">
+              <h5>What You Will Learn (الأهداف التعليمية)</h5>
+              <p class="learning-guide-sub">Core concepts and skills covered in this lesson:</p>
+              <ul class="outcomes-list">
+                @for (outcome of lesson().learningOutcomes; track $index) {
+                  <li>
+                    <span class="outcome-mark" aria-hidden="true">✓</span>
+                    <span>{{ outcome }}</span>
+                  </li>
+                }
+              </ul>
+            </div>
+
+            <div class="learning-guide-column">
+              <h5>By the End of This Lesson (تقدر تعمل إيه بعد الدرس؟)</h5>
+              <p class="learning-guide-sub">Check off each skill as you verify it:</p>
+              <ul class="checklist-interactive">
+                @for (checkText of lesson().completionChecklist; track $index) {
+                  @let cid = lesson().id + '-check-' + $index;
+                  @let checked = !!store.state().checklists[cid];
+                  <li class="checklist-item" [class.is-checked]="checked">
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="checked"
+                        (change)="store.toggleChecklist(cid, $any($event.target).checked)"
+                      />
+                      <span>{{ checkText }}</span>
+                    </label>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        </details>
+
+        <details
+          class="lesson-accordion"
+          [open]="resourcesOpen()"
+          (toggle)="resourcesOpen.set($any($event.target).open)"
+        >
+          <summary>Resources (Arabic &amp; English) &amp; Practice Exercises</summary>
+
+          <!-- Main Recommended Resources -->
+          <section class="main-recommended-section">
+            <div class="resource-section-header">
+              <div>
+                <h4>Main Recommended Resources</h4>
+                <p dir="auto">أفضل المصادر المباشرة المختارة خصيصاً للدرس ده — مقسمة بين العربي والإنجليزي.</p>
+              </div>
+              <span class="resource-count-text tabular">
+                {{ mainResources().ar.length + mainResources().en.length }} curated picks
+              </span>
+            </div>
+
+            <div class="lang-split-container">
+              @if (mainResources().ar.length) {
+                <div class="lang-block lang-block-ar">
+                  <div class="lang-block-header">
+                    <h5 class="lang-block-title">المصادر العربية الأساسية · Arabic Resources</h5>
+                    <span class="lang-block-count tabular">{{ mainResources().ar.length }} resources</span>
+                  </div>
+                  <div class="main-recommended-grid">
+                    @for (res of mainResources().ar; track res.trackId) {
+                      @let done = store.isResourceChecked(res.trackId, res.legacyIds);
+                      <article class="resource-card" [class.completed]="done">
+                        <div class="resource-card-meta">
+                          {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                        </div>
+                        <h5 dir="auto">{{ res.title }}</h5>
+                        <div class="resource-card-author">{{ res.author }}</div>
+                        @if (res.why) {
+                          <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                        }
+                        <div class="resource-card-actions">
+                          <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                            {{ res.cta || 'Open Resource' }} ↗
+                          </a>
+                          <label class="resource-completion">
+                            <input
+                              type="checkbox"
+                              [checked]="done"
+                              (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
+                            />
+                            <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                          </label>
+                        </div>
+                      </article>
+                    }
+                  </div>
+                </div>
+              }
+
+              @if (mainResources().en.length) {
+                <div class="lang-block lang-block-en">
+                  <div class="lang-block-header">
+                    <h5 class="lang-block-title">English Resources · المصادر الإنجليزية</h5>
+                    <span class="lang-block-count tabular">{{ mainResources().en.length }} resources</span>
+                  </div>
+                  <div class="main-recommended-grid">
+                    @for (res of mainResources().en; track res.trackId) {
+                      @let done = store.isResourceChecked(res.trackId, res.legacyIds);
+                      <article class="resource-card" [class.completed]="done">
+                        <div class="resource-card-meta">
+                          {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                        </div>
+                        <h5 dir="auto">{{ res.title }}</h5>
+                        <div class="resource-card-author">{{ res.author }}</div>
+                        @if (res.why) {
+                          <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                        }
+                        <div class="resource-card-actions">
+                          <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                            {{ res.cta || 'Open Resource' }} ↗
+                          </a>
+                          <label class="resource-completion">
+                            <input
+                              type="checkbox"
+                              [checked]="done"
+                              (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
+                            />
+                            <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                          </label>
+                        </div>
+                      </article>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+
+          <!-- Other Resources Library -->
+          <details
+            class="other-resources-section"
+            [open]="otherOpen()"
+            (toggle)="otherOpen.set($any($event.target).open)"
+          >
+            <summary>
+              <span>Other Resources Library · مكتبة المصادر الإضافية ({{ allOtherItems().length }})</span>
+              <span class="tabular">{{ otherCompletedCount() }}/{{ allOtherItems().length }} done</span>
+            </summary>
+
+            <div class="other-resources-content">
+              <div class="other-resources-controls">
+                <div class="other-controls-row">
+                  <input
+                    type="search"
+                    [ngModel]="otherSearch()"
+                    (ngModelChange)="otherSearch.set($event)"
+                    placeholder="Search resource title, author, or keyword..."
+                    [attr.aria-label]="'Search other resources for ' + lesson().title"
+                  />
+                  <select
+                    [ngModel]="otherLang()"
+                    (ngModelChange)="otherLang.set($event)"
+                    aria-label="Filter other resources by language"
+                  >
+                    <option value="All">All Languages</option>
+                    <option value="Arabic">Arabic Only</option>
+                    <option value="English">English Only</option>
+                  </select>
+                  <select
+                    [ngModel]="otherStatus()"
+                    (ngModelChange)="otherStatus.set($event)"
+                    aria-label="Filter other resources by completion status"
+                  >
+                    <option value="All">All Statuses</option>
+                    <option value="incomplete">Not Completed</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </div>
+
+                <div class="other-type-tabs" role="tablist" aria-label="Resource categories">
+                  <button
+                    type="button"
+                    class="other-filter-btn"
+                    [class.active]="otherType() === 'All'"
+                    (click)="otherType.set('All')"
+                  >
+                    All Categories
+                  </button>
+                  @for (cat of activeOtherCategories(); track cat) {
+                    <button
+                      type="button"
+                      class="other-filter-btn"
+                      [class.active]="otherType() === cat"
+                      (click)="otherType.set(cat)"
+                    >
+                      {{ cat }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              @if (arabicOtherGroups().length) {
+                <div class="other-lang-group">
+                  <h5 class="other-lang-heading">المصادر العربية الإضافية · Arabic Collection</h5>
+                  @for (group of arabicOtherGroups(); track group.category) {
+                    <div class="other-category-block">
+                      <h6 class="other-category-title">{{ group.category }} ({{ group.items.length }})</h6>
+                      <div class="other-resources-grid">
+                        @for (res of group.items; track res.trackId) {
+                          @let done = store.isResourceChecked(res.trackId);
+                          <article class="resource-card" [class.completed]="done">
+                            <div class="resource-card-meta">
+                              {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                            </div>
+                            <h5 dir="auto">{{ res.title }}</h5>
+                            <div class="resource-card-author">{{ res.author }}</div>
+                            @if (res.why) {
+                              <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                            }
+                            <div class="resource-card-actions">
+                              <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                                {{ res.cta || 'Open Resource' }} ↗
+                              </a>
+                              <label class="resource-completion">
+                                <input
+                                  type="checkbox"
+                                  [checked]="done"
+                                  (change)="store.toggleResource(res.trackId, $any($event.target).checked)"
+                                />
+                                <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                              </label>
+                              @if (res.isCustom) {
+                                <button
+                                  type="button"
+                                  class="custom-delete-btn"
+                                  (click)="store.deleteCustomResource(lesson().id, res.id)"
+                                >
+                                  Delete
+                                </button>
+                              }
+                            </div>
+                          </article>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (englishOtherGroups().length) {
+                <div class="other-lang-group">
+                  <h5 class="other-lang-heading">English Collection · المصادر الإنجليزية الإضافية</h5>
+                  @for (group of englishOtherGroups(); track group.category) {
+                    <div class="other-category-block">
+                      <h6 class="other-category-title">{{ group.category }} ({{ group.items.length }})</h6>
+                      <div class="other-resources-grid">
+                        @for (res of group.items; track res.trackId) {
+                          @let done = store.isResourceChecked(res.trackId);
+                          <article class="resource-card" [class.completed]="done">
+                            <div class="resource-card-meta">
+                              {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                            </div>
+                            <h5 dir="auto">{{ res.title }}</h5>
+                            <div class="resource-card-author">{{ res.author }}</div>
+                            @if (res.why) {
+                              <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                            }
+                            <div class="resource-card-actions">
+                              <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                                {{ res.cta || 'Open Resource' }} ↗
+                              </a>
+                              <label class="resource-completion">
+                                <input
+                                  type="checkbox"
+                                  [checked]="done"
+                                  (change)="store.toggleResource(res.trackId, $any($event.target).checked)"
+                                />
+                                <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                              </label>
+                              @if (res.isCustom) {
+                                <button
+                                  type="button"
+                                  class="custom-delete-btn"
+                                  (click)="store.deleteCustomResource(lesson().id, res.id)"
+                                >
+                                  Delete
+                                </button>
+                              }
+                            </div>
+                          </article>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (!arabicOtherGroups().length && !englishOtherGroups().length) {
+                <div class="empty-state">No resources match the selected filters.</div>
+              }
+            </div>
+          </details>
+
+          <!-- Add Personal Resource -->
+          <div class="custom-resource">
+            <h5>Add a Personal Resource</h5>
+            <form class="custom-form-grid" (ngSubmit)="submitCustomResource()">
+              <input
+                type="text"
+                name="customName"
+                [(ngModel)]="customName"
+                placeholder="Resource title (e.g. Closures Article)"
+                aria-label="Resource title"
+              />
+              <input
+                type="url"
+                name="customUrl"
+                [(ngModel)]="customUrl"
+                placeholder="https://example.com/guide"
+                aria-label="Resource URL"
+              />
+              <select name="customLang" [(ngModel)]="customLang" aria-label="Resource language">
+                <option value="Arabic">Arabic</option>
+                <option value="English">English</option>
+              </select>
+              <select name="customType" [(ngModel)]="customType" aria-label="Resource category">
+                @for (cat of categoryOrder; track cat) {
+                  <option [value]="cat">{{ cat }}</option>
+                }
+              </select>
+              <input
+                class="custom-form-full"
+                type="text"
+                name="customDesc"
+                [(ngModel)]="customDesc"
+                placeholder="Optional note: why is this resource helpful?"
+                aria-label="Optional description"
+              />
+              <div class="custom-form-full">
+                <button type="submit" class="primary-btn">+ Save Custom Resource</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Practical Exercises -->
+          @if (lesson().exercises.length) {
+            <div class="practice-section">
+              <h5>Practical Exercises &amp; Challenges</h5>
+              <div class="practice-grid">
+                @for (ex of lesson().exercises; track $index) {
+                  @let eid = lesson().id + '-exercise-' + $index;
+                  @let solved = !!store.state().exercises[eid];
+                  <article class="practice-card" [class.completed]="solved">
+                    <div class="practice-meta">{{ ex.level }} · {{ ex.topic || lesson().title }}</div>
+                    <h6>{{ ex.title }}</h6>
+                    <p>{{ ex.description }}</p>
+                    <div class="practice-actions">
+                      @if (ex.url) {
+                        <a class="practice-link" [href]="safeUrl(ex.url)" target="_blank" rel="noopener noreferrer">
+                          Open Practice ↗
+                        </a>
+                      } @else {
+                        <span>Local Drill</span>
+                      }
+                      <label class="resource-completion">
+                        <input
+                          type="checkbox"
+                          [checked]="solved"
+                          (change)="store.toggleExercise(eid, $any($event.target).checked)"
+                        />
+                        <span>{{ solved ? 'Solved' : 'Mark solved' }}</span>
+                      </label>
+                    </div>
+                  </article>
+                }
+              </div>
+            </div>
+          }
+        </details>
+      </div>
+    </article>
+  `,
+})
+export class LessonCardComponent {
+  readonly store = inject(TrackerStoreService);
+  readonly lesson = input.required<LessonItem>();
+  readonly focused = input<boolean>(false);
+
+  readonly categoryOrder = OTHER_CATEGORY_ORDER;
+
+  readonly guideOpen = signal(false);
+  readonly resourcesOpen = signal(false);
+  readonly otherOpen = signal(false);
+
+  readonly otherSearch = signal('');
+  readonly otherLang = signal<'All' | ResourceLanguage>('All');
+  readonly otherStatus = signal<'All' | 'completed' | 'incomplete'>('All');
+  readonly otherType = signal<'All' | ResourceCategory>('All');
+
+  customName = '';
+  customUrl = '';
+  customLang: ResourceLanguage = 'English';
+  customType: ResourceCategory = 'Articles & Tutorials';
+  customDesc = '';
+
+  constructor() {
+    effect(() => {
+      if (this.focused()) {
+        this.resourcesOpen.set(true);
+      }
+    });
+  }
+
+  readonly isCompleted = computed(() => Boolean(this.store.state().lessons[this.lesson().id]));
+  readonly status = computed(() => this.store.getLessonStatus(this.lesson()));
+  readonly mainResources = computed(() => this.store.getLessonMainResources(this.lesson()));
+
+  readonly allOtherItems = computed<TrackedResourceItem[]>(() => {
+    const les = this.lesson();
+    const suggestions = getOtherResourceSuggestions(les).map((r) => ({
+      ...r,
+      trackId: `${les.id}-other-${r.id}`,
+      legacyIds: [],
+      isCustom: false,
+    }));
+
+    const custom = (this.store.state().customResources[les.id] || []).map((c) => ({
+      id: c.id,
+      title: c.name,
+      author: 'Personal Resource',
+      language: c.language,
+      type: c.type,
+      format: 'Custom Link',
+      url: c.url,
+      why: c.description || 'Added personally to this lesson.',
+      cta: 'Open Link',
+      trackId: `${les.id}-other-${c.id}`,
+      legacyIds: [],
+      isCustom: true,
+    }));
+
+    return [...suggestions, ...custom];
+  });
+
+  readonly otherCompletedCount = computed(() =>
+    this.allOtherItems().filter((r) => Boolean(this.store.state().resources[r.trackId])).length,
+  );
+
+  readonly activeOtherCategories = computed(() => {
+    const items = this.allOtherItems();
+    return OTHER_CATEGORY_ORDER.filter((cat) => items.some((r) => r.type === cat));
+  });
+
+  private readonly filteredOtherItems = computed(() => {
+    const q = this.otherSearch().trim().toLowerCase();
+    const lang = this.otherLang();
+    const status = this.otherStatus();
+    const type = this.otherType();
+    const resMap = this.store.state().resources;
+
+    return this.allOtherItems().filter((item) => {
+      const hay = `${item.title} ${item.author} ${item.why}`.toLowerCase();
+      const matchesQ = !q || hay.includes(q);
+      const matchesLang = lang === 'All' || item.language === lang;
+      const matchesType = type === 'All' || item.type === type;
+      const isDone = Boolean(resMap[item.trackId]);
+      const matchesStatus =
+        status === 'All' || (status === 'completed' ? isDone : !isDone);
+      return matchesQ && matchesLang && matchesType && matchesStatus;
+    });
+  });
+
+  readonly arabicOtherGroups = computed<CategoryGroup[]>(() => this.groupByCategory('Arabic'));
+  readonly englishOtherGroups = computed<CategoryGroup[]>(() => this.groupByCategory('English'));
+
+  private groupByCategory(lang: ResourceLanguage): CategoryGroup[] {
+    const list = this.filteredOtherItems().filter((r) => r.language === lang);
+    return OTHER_CATEGORY_ORDER.map((cat) => ({
+      category: cat,
+      items: list.filter((r) => r.type === cat),
+    })).filter((g) => g.items.length > 0);
+  }
+
+  safeUrl(url: string): string {
+    return this.store.isValidHttpUrl(url) ? url : '#';
+  }
+
+  submitCustomResource(): void {
+    const ok = this.store.addCustomResource(this.lesson().id, {
+      name: this.customName,
+      url: this.customUrl,
+      language: this.customLang,
+      type: this.customType,
+      description: this.customDesc,
+    });
+    if (ok) {
+      this.customName = '';
+      this.customUrl = '';
+      this.customDesc = '';
+      this.otherOpen.set(true);
+    }
+  }
+}
