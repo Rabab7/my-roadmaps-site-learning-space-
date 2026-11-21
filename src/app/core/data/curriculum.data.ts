@@ -55,6 +55,17 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     why: "خطة أسبوعية منظمة بالدروس والتكليفات العملية لكل جزء في الجافاسكريبت.",
     cta: "Open Guide",
   },
+  tarmeezJsPlaylist: {
+    id: "ar-tarmeez-js",
+    title: "أكاديمية ترميز — كورس JavaScript المتكامل",
+    author: "أكاديمية ترميز · Tarmeez Academy",
+    language: "Arabic",
+    type: "Videos & Courses",
+    format: "Playlist",
+    url: "https://www.youtube.com/playlist?list=PLSiLeKadTQ7kF7p-kd3gkHr6BAwQKYYSv",
+    why: "شرح عربي حديث ومنظم يربط أساسيات JavaScript بالمشاريع والتحديات العملية.",
+    cta: "Open Playlist",
+  },
   abdelrahmanJsPlaylist: {
     id: "ar-abdelrahman-js",
     title: "كورس جافا سكريبت كامل | JavaScript Tutorial",
@@ -66,6 +77,17 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     why: "شرح سلس ومباشر بأمثلة عملية سريعة ومشاريع تطبيقية مثل CRUDS.",
     cta: "Open Playlist",
   },
+  tarmeezTsVideo: {
+    id: "ar-tarmeez-ts",
+    title: "أكاديمية ترميز — كورس TypeScript الشامل",
+    author: "أكاديمية ترميز · Tarmeez Academy",
+    language: "Arabic",
+    type: "Videos & Courses",
+    format: "Video",
+    url: "https://www.youtube.com/@TarmeezAcademy/search?query=TypeScript",
+    why: "شرح تطبيقي مكثف للـ Interfaces و Generics و Utility Types في المشاريع الحقيقية.",
+    cta: "Open Course",
+  },
   elzeroTsPlaylist: {
     id: "ar-elzero-ts",
     title: "Elzero Web School — Learn TypeScript 2022 (كورس تايب سكريبت)",
@@ -75,7 +97,7 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     format: "Playlist",
     duration: "38 lessons",
     url: "https://www.youtube.com/playlist?list=PLDoPjvoNmBAy532K9M_fjiAmrJ0gkCyLJ",
-    why: "أفضل شرح عربي منظم للـ TypeScript من أول tsconfig لحد Generics والـ OOP.",
+    why: "شرح عربي منظم للـ TypeScript من أول tsconfig لحد Generics والـ OOP.",
     cta: "Open Playlist",
   },
   elzeroTsPlan: {
@@ -99,6 +121,17 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     duration: "37 lessons",
     url: "https://www.youtube.com/playlist?list=PLDoPjvoNmBAw_t_XWUFbBX5c9MaiUDHVv",
     why: "شرح أكاديمي وعملي ممتاز لهياكل البيانات (Linked List, Stack, Queue, Tree, Sort).",
+    cta: "Open Playlist",
+  },
+  elDesoukiDsPlaylist: {
+    id: "ar-desouki-ds",
+    title: "د. محمد الدسوقي — Data Structures in Arabic",
+    author: "د. محمد الدسوقي · El-Desouki",
+    language: "Arabic",
+    type: "Videos & Courses",
+    format: "Playlist",
+    url: "https://www.youtube.com/playlist?list=PLu1_XvtYD7uue35p5H3VdE6Z_0pD-oU4Q",
+    why: "شرح جامعي هادئ ومنظم يوضّح تمثيل هياكل البيانات في الذاكرة خطوة بخطوة.",
     cta: "Open Playlist",
   },
   programmingAdvicesAlg1: {
@@ -169,6 +202,17 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     why: "أقوى مرجع عربي موثق لدوال وكائنات JavaScript مشابه لـ MDN بالأمثلة.",
     cta: "Read Docs",
   },
+  hsoubTsWiki: {
+    id: "ar-hsoub-wiki-ts",
+    title: "موسوعة حسوب — توثيق TypeScript العربي",
+    author: "موسوعة حسوب · Hsoub Wiki",
+    language: "Arabic",
+    type: "Official Documentation",
+    format: "Documentation",
+    url: "https://wiki.hsoub.com/TypeScript",
+    why: "مرجع عربي موثق يشرح أنواع TypeScript والواجهات والأصناف والـ Generics.",
+    cta: "Read Docs",
+  },
   hsoubJsArticles: {
     id: "ar-hsoub-academy-js",
     title: "أكاديمية حسوب — مقالات ودروس JavaScript",
@@ -178,6 +222,17 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     format: "Articles",
     url: "https://academy.hsoub.com/programming/javascript/",
     why: "مقالات عربية عميقة تغطي المفاهيم الأساسية والمتقدمة والـ Async والـ OOP.",
+    cta: "Read Articles",
+  },
+  hsoubDsaArticles: {
+    id: "ar-hsoub-academy-dsa",
+    title: "أكاديمية حسوب — مقالات الخوارزميات وهياكل البيانات",
+    author: "أكاديمية حسوب · Hsoub Academy",
+    language: "Arabic",
+    type: "Articles & Tutorials",
+    format: "Articles",
+    url: "https://academy.hsoub.com/programming/algorithms/",
+    why: "مقالات عربية عميقة تشرح Big O وهياكل البيانات وخوارزميات البحث والفرز والـ DP.",
     cta: "Read Articles",
   },
   elzeroJsTutorials: {
@@ -213,6 +268,28 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     format: "Playlist",
     url: "https://www.youtube.com/playlist?list=PL4cUxeGkcC9haFPT7J25Q9GRB_ZkFrQAc",
     why: "Well-paced modern ES6+ series covering functions, objects, DOM, and async JS.",
+    cta: "Open Playlist",
+  },
+  namasteJs1: {
+    id: "en-namaste-js-1",
+    title: "Namaste JavaScript — Season 1 (Internals, Hoisting, Closures, Event Loop)",
+    author: "Akshay Saini",
+    language: "English",
+    type: "Videos & Courses",
+    format: "Playlist",
+    url: "https://www.youtube.com/playlist?list=PLlasXeu85E9cQ32gLCvAvr9vNaUccPVNP",
+    why: "Deep visual explanation of Execution Context, Call Stack, Scope, Closures, and Event Loop.",
+    cta: "Open Playlist",
+  },
+  namasteJs2: {
+    id: "en-namaste-js-2",
+    title: "Namaste JavaScript — Season 2 (Promises, Async/Await & Concurrency)",
+    author: "Akshay Saini",
+    language: "English",
+    type: "Videos & Courses",
+    format: "Playlist",
+    url: "https://www.youtube.com/playlist?list=PLlasXeu85E9c9VqhhuOGMZ9I45_o1A_9t",
+    why: "In-depth walkthrough of Callback Hell, Promises, Promise APIs, and async/await internals.",
     cta: "Open Playlist",
   },
   wdsClosures: {
@@ -406,6 +483,17 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     url: "https://www.typescriptlang.org/play",
     why: "Test type inference, compiler errors, and inspect compiled JS side by side.",
     cta: "Open Interactive Demo",
+  },
+  totalTsBeginner: {
+    id: "en-total-ts-beginner",
+    title: "Total TypeScript — Beginner's TypeScript Interactive Exercises",
+    author: "Matt Pocock",
+    language: "English",
+    type: "Interactive Learning",
+    format: "Interactive Course",
+    url: "https://www.totaltypescript.com/tutorials/beginners-typescript",
+    why: "Hands-on interactive TypeScript challenges with video hints for real-world patterns.",
+    cta: "Open Interactive Course",
   },
   recursionViz: {
     id: "en-recursion-viz",
@@ -651,6 +739,39 @@ export const DIRECT_RESOURCES: Record<string, ResourceItem> = {
     why: "Hands-on TypeScript exercises covering type safety, classes, and generics.",
     cta: "Open Track",
   },
+  w3JsHome: {
+    id: "en-w3-js-home",
+    title: "W3Schools — JavaScript Interactive Tutorial & Try-It Editor",
+    author: "W3Schools",
+    language: "English",
+    type: "Interactive Learning",
+    format: "Interactive Tutorial",
+    url: "https://www.w3schools.com/js/default.asp",
+    why: "Simple, hands-on examples with a live 'Try it Yourself' browser sandbox and quick quizzes.",
+    cta: "Try on W3Schools",
+  },
+  w3TsHome: {
+    id: "en-w3-ts-home",
+    title: "W3Schools — TypeScript Interactive Tutorial",
+    author: "W3Schools",
+    language: "English",
+    type: "Interactive Learning",
+    format: "Interactive Tutorial",
+    url: "https://www.w3schools.com/typescript/index.php",
+    why: "Step-by-step interactive TypeScript lessons covering types, interfaces, classes, and generics.",
+    cta: "Try on W3Schools",
+  },
+  w3DsaHome: {
+    id: "en-w3-dsa-home",
+    title: "W3Schools — Data Structures & Algorithms Interactive Guide",
+    author: "W3Schools",
+    language: "English",
+    type: "Interactive Learning",
+    format: "Interactive Tutorial",
+    url: "https://www.w3schools.com/dsa/index.php",
+    why: "Beginner-friendly interactive explanations and visual step-throughs for DSA concepts.",
+    cta: "Try on W3Schools",
+  },
 };
 
 function makeDoc(id: string, title: string, author: string, url: string, why: string, type: ResourceCategory = 'Official Documentation'): ResourceItem {
@@ -664,6 +785,20 @@ function makeDoc(id: string, title: string, author: string, url: string, why: st
     url,
     why,
     cta: type === "Official Documentation" ? "Read Docs" : "Read Article",
+  };
+}
+
+function makeW3(id: string, title: string, url: string, why: string): ResourceItem {
+  return {
+    id,
+    title,
+    author: "W3Schools",
+    language: "English",
+    type: "Interactive Learning",
+    format: "Interactive Tutorial",
+    url,
+    why,
+    cta: "Try on W3Schools",
   };
 }
 
@@ -691,10 +826,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can explain what happens when you mutate a const array vs reassign it.",
       "I can refactor legacy var code into safe const/let declarations.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsVarVideo, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.elzeroJsVarVideo, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
+      DIRECT_RESOURCES.fccJsCourse,
       makeDoc("js1-1-jsinfo", "JavaScript.info — Variables", "JavaScript.info", "https://javascript.info/variables", "Clear, beginner-friendly guide covering variable naming, let, and const."),
       makeDoc("js1-1-fcc", "JavaScript Variables Beginner's Guide", "freeCodeCamp", "https://www.freecodecamp.org/news/javascript-variables-beginners-guide/", "Practical examples comparing var, let, and const in real code.", "Articles & Tutorials"),
+      makeW3("js1-1-w3", "W3Schools — JavaScript Variables (let, const, var)", "https://www.w3schools.com/js/js_variables.asp", "Bite-sized explanation with an interactive Try-It-Yourself editor and exercises."),
       DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
@@ -718,10 +855,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I remember all falsy values: false, 0, '', null, undefined, NaN.",
       "I can trace expressions like '5' + 2 vs '5' - 2 accurately.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js1-2-jsinfo", "JavaScript.info — Data Types", "JavaScript.info", "https://javascript.info/types", "Covers every primitive type and typeof behavior cleanly."),
       makeDoc("js1-2-mdn", "MDN — JavaScript Data Types & Structures", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Data_structures", "Official specification-aligned reference for primitives and coercion."),
+      makeW3("js1-2-w3", "W3Schools — JavaScript Data Types", "https://www.w3schools.com/js/js_datatypes.asp", "Interactive examples showing strings, numbers, booleans, undefined, and typeof."),
       DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
@@ -745,10 +884,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can trace operator precedence in combined arithmetic and logical expressions.",
       "I can safely guard nested object reads with optional chaining (?.).",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.abdelrahmanJsPlaylist],
+    mainAr: [DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.fccJsCourse,
       makeDoc("js1-3-jsinfo", "JavaScript.info — Basic Operators & Maths", "JavaScript.info", "https://javascript.info/operators", "Explains unary, binary, assignment, and precedence rules clearly."),
       makeDoc("js1-3-mdn", "MDN — Expressions and Operators", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Expressions_and_operators", "Complete reference including nullish coalescing and optional chaining."),
+      makeW3("js1-3-w3", "W3Schools — JavaScript Operators", "https://www.w3schools.com/js/js_operators.asp", "Quick interactive tables and runnable sandboxes for arithmetic and logical operators."),
     ],
     exercises: [
       { title: "Operators Drill", description: "Practice arithmetic, comparison, and logical operator expressions.", level: "Easy", topic: "Operators", url: "https://www.w3schools.com/js/exercise_js.asp" },
@@ -771,10 +912,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I avoid nested ternaries that hurt readability.",
       "I can flatten nested if-blocks using guard clauses.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js1-4-jsinfo", "JavaScript.info — Conditional Branching", "JavaScript.info", "https://javascript.info/ifelse", "Covers if/else, truthy conversion, and ternary operator best practices."),
       makeDoc("js1-4-mdn", "MDN — Control Flow and Error Handling", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling", "Official guide on block statements, conditionals, and switch."),
+      makeW3("js1-4-w3", "W3Schools — JavaScript if, else & switch", "https://www.w3schools.com/js/js_if_else.asp", "Clear branching examples with instant browser execution."),
     ],
     exercises: [
       { title: "Conditionals & Switch Tasks", description: "Build grade calculators and multi-branch logic flows.", level: "Easy", topic: "Conditions", url: "https://www.w3schools.com/js/js_if_else.asp" },
@@ -797,10 +940,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can avoid off-by-one (< vs <=) boundary mistakes.",
       "I can explain what break and continue do inside nested loops.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.abdelrahmanJsPlaylist],
+    mainAr: [DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.fccJsCourse,
       makeDoc("js1-5-jsinfo", "JavaScript.info — Loops: while and for", "JavaScript.info", "https://javascript.info/while-for", "Visualizes loop execution order, break/continue, and labels."),
       makeDoc("js1-5-mdn", "MDN — Loops and Iteration", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Loops_and_iteration", "Covers for, while, do...while, for...of, and for...in."),
+      makeW3("js1-5-w3", "W3Schools — JavaScript For & While Loops", "https://www.w3schools.com/js/js_loop_for.asp", "Interactive loop examples and quizzes you can tweak live."),
       DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
@@ -824,11 +969,13 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can use default parameters cleanly without manual undefined checks.",
       "I can compose two small functions together to solve a larger task.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js1-6-jsinfo", "JavaScript.info — Functions Basics", "JavaScript.info", "https://javascript.info/function-basics", "Teaches naming, local variables, parameters, and clean return values."),
       makeDoc("js1-6-mdn", "MDN — Functions Guide", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Functions", "Authoritative guide covering declarations, expressions, and arrows."),
-      DIRECT_RESOURCES.netNinjaJsPlaylist,
+      makeW3("js1-6-w3", "W3Schools — JavaScript Functions", "https://www.w3schools.com/js/js_functions.asp", "Interactive sandbox demonstrating parameters, invocation, and return values."),
+      DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
       { title: "Function Composition Drill", description: "Write pure helper functions with clear inputs and return values.", level: "Easy", topic: "Functions", url: "https://exercism.org/tracks/javascript" },
@@ -853,10 +1000,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand why push/pop are faster than shift/unshift.",
       "I can safely clone an array before mutating it.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js2-1-jsinfo", "JavaScript.info — Arrays", "JavaScript.info", "https://javascript.info/array", "Explains array internals, queue/stack operations, and performance."),
       makeDoc("js2-1-mdn", "MDN — Array Reference", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array", "Complete documentation of all Array instance and static methods."),
+      makeW3("js2-1-w3", "W3Schools — JavaScript Arrays", "https://www.w3schools.com/js/js_arrays.asp", "Clear array basics, indexing, and runnable Try-It-Yourself snippets."),
       DIRECT_RESOURCES.visualgoArray,
     ],
     exercises: [
@@ -880,10 +1029,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand why two separate objects with identical keys are not === equal.",
       "I can read and update nested object structures safely.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js2-2-jsinfo", "JavaScript.info — Objects", "JavaScript.info", "https://javascript.info/object", "Thorough walkthrough of properties, in operator, and for..in loops."),
       makeDoc("js2-2-mdn", "MDN — Working with Objects", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Working_with_objects", "Official guide to object creation, properties, and methods."),
+      makeW3("js2-2-w3", "W3Schools — JavaScript Objects", "https://www.w3schools.com/js/js_objects.asp", "Interactive introduction to properties, methods, and object literals."),
       DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
@@ -907,10 +1058,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can normalize user input with trim() and toLowerCase().",
       "I can reverse or tokenize strings using split and join.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
+      DIRECT_RESOURCES.fccJsCourse,
       makeDoc("js2-3-jsinfo", "JavaScript.info — Strings", "JavaScript.info", "https://javascript.info/string", "Explains UTF-16 indexing, immutability, searching, and slicing."),
       makeDoc("js2-3-mdn", "MDN — String Reference", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String", "Complete String method reference with interactive examples."),
+      makeW3("js2-3-w3", "W3Schools — JavaScript Strings & Methods", "https://www.w3schools.com/js/js_strings.asp", "Hands-on examples for slice, replace, split, and template strings."),
     ],
     exercises: [
       { title: "Valid Anagram", description: "Compare character composition between two strings cleanly.", level: "Easy", topic: "Strings", url: "https://leetcode.com/problems/valid-anagram/" },
@@ -933,11 +1086,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can write a reduce() callback with an explicit initial value.",
       "I can explain the difference between find() and filter().",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js2-4-jsinfo", "JavaScript.info — Array Methods", "JavaScript.info", "https://javascript.info/array-methods", "Master reference for map, filter, reduce, sort, splice, and more."),
       makeDoc("js2-4-mdn", "MDN — Array.prototype.reduce()", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce", "Step-by-step trace tables showing accumulator and currentValue."),
-      DIRECT_RESOURCES.netNinjaJsPlaylist,
+      makeW3("js2-4-w3", "W3Schools — JavaScript Array Methods & Iteration", "https://www.w3schools.com/js/js_array_methods.asp", "Concise interactive cheat sheet for map, filter, reduce, and splice."),
     ],
     exercises: [
       { title: "Data Pipeline Refactor", description: "Convert imperative for-loops into declarative filter + map + reduce chains.", level: "Medium", topic: "Array Methods", url: "https://exercism.org/tracks/javascript" },
@@ -960,11 +1114,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know that spread creates a shallow copy, not a deep copy.",
       "I can extract head and tail from an array using [first, ...rest].",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
       DIRECT_RESOURCES.wdsDestructuring,
       makeDoc("js2-5-jsinfo", "JavaScript.info — Destructuring Assignment", "JavaScript.info", "https://javascript.info/destructuring-assignment", "Covers array/object destructuring, defaults, nested patterns, and smart params."),
       makeDoc("js2-5-mdn", "MDN — Spread Syntax (...)", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax", "Official documentation for spread in arrays, objects, and calls."),
+      makeW3("js2-5-w3", "W3Schools — JavaScript Destructuring", "https://www.w3schools.com/js/js_destructuring.asp", "Interactive Try-It demos for unpacking arrays, objects, and rest patterns."),
     ],
     exercises: [
       { title: "Destructuring & Immutable Updates", description: "Practice updating nested state objects immutably with spread.", level: "Easy", topic: "ES6 Syntax", url: "https://exercism.org/tracks/javascript" },
@@ -987,11 +1142,13 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can explain why mutating a nested object inside a shallow copy affects the original.",
       "I know when to use structuredClone() for deep cloning.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
       makeDoc("js2-6-jsinfo", "JavaScript.info — Map and Set", "JavaScript.info", "https://javascript.info/map-set", "Detailed guide comparing Map vs Object and Set uniqueness."),
       makeDoc("js2-6-mdn", "MDN — Map Reference", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map", "Official documentation for Map methods and performance guarantees."),
+      makeW3("js2-6-w3", "W3Schools — JavaScript Sets & Maps", "https://www.w3schools.com/js/js_sets.asp", "Clear interactive walkthrough of Set uniqueness and Map key-value collections."),
       DIRECT_RESOURCES.visualgoHash,
+      DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
       { title: "Two Sum with Map", description: "Use a JavaScript Map for O(n) complement lookup.", level: "Easy", topic: "Map & References", url: "https://leetcode.com/problems/two-sum/" },
@@ -1016,8 +1173,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can explain what causes a Stack Overflow error.",
       "I can trace synchronous code execution using JavaScript Tutor.",
     ],
-    mainAr: [DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.elzeroJsPlaylist],
+    mainAr: [DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.elzeroJsPlaylist],
     mainEn: [
+      DIRECT_RESOURCES.namasteJs1,
       makeDoc("js3-1-mdn", "MDN — JavaScript Execution Model", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model", "Official model covering agents, stack frames, and heap."),
       DIRECT_RESOURCES.jsTutor,
       DIRECT_RESOURCES.jsv9000,
@@ -1043,11 +1201,13 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can write a counter or memoize factory function using a closure.",
       "I understand why lexical scope is determined by where code is written, not called.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.namasteJs1,
       DIRECT_RESOURCES.wdsClosures,
       makeDoc("js3-2-jsinfo", "JavaScript.info — Variable Scope & Closure", "JavaScript.info", "https://javascript.info/closure", "Visualizes Lexical Environments step by step with diagrams."),
       makeDoc("js3-2-mdn", "MDN — Closures", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Closures", "Covers practical closure use cases, encapsulation, and memory notes."),
+      makeW3("js3-2-w3", "W3Schools — JavaScript Scope & Closures", "https://www.w3schools.com/js/js_scope.asp", "Quick runnable examples showing block, function, and global scope rules."),
     ],
     exercises: [
       { title: "Closure Counter & Once Factory", description: "Implement makeCounter() and once(fn) using closures.", level: "Medium", topic: "Closures", url: "https://github.com/lydiahallie/javascript-questions" },
@@ -1070,10 +1230,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can distinguish call (comma args), apply (array args), and bind (returns new function).",
       "I can fix a broken callback using .bind(obj) or a wrapper arrow function.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
+      DIRECT_RESOURCES.namasteJs1,
       makeDoc("js3-3-jsinfo", "JavaScript.info — Object Methods & this", "JavaScript.info", "https://javascript.info/object-methods", "Explains dynamic `this` evaluation and arrow function `this` cleanly."),
       makeDoc("js3-3-mdn", "MDN — The `this` Keyword", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this", "Authoritative reference covering strict mode, classes, and callbacks."),
+      makeW3("js3-3-w3", "W3Schools — JavaScript `this` Keyword", "https://www.w3schools.com/js/js_this.asp", "Interactive examples contrasting `this` in methods, functions, and bind()."),
     ],
     exercises: [
       { title: "Context Binding Quiz", description: "Predict `this` outputs across strict mode, arrow functions, and bind.", level: "Medium", topic: "this Binding", url: "https://github.com/lydiahallie/javascript-questions" },
@@ -1096,10 +1258,13 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know the difference between instance properties and prototype/static methods.",
       "I understand Object.create() and how prototypes link objects.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.abdelrahmanJsPlaylist, DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js3-4-jsinfo", "JavaScript.info — Prototypal Inheritance", "JavaScript.info", "https://javascript.info/prototype-inheritance", "Deep, visual breakdown of [[Prototype]], __proto__, and inheritance."),
       makeDoc("js3-4-mdn", "MDN — Inheritance & the Prototype Chain", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Inheritance_and_the_prototype_chain", "Official guide to prototypes, constructors, and class syntax."),
+      makeW3("js3-4-w3", "W3Schools — JavaScript Classes", "https://www.w3schools.com/js/js_classes.asp", "Hands-on class syntax and constructor examples in the live browser editor."),
+      DIRECT_RESOURCES.eloquentJsBook,
     ],
     exercises: [
       { title: "OOP Class Hierarchy", description: "Model classes with inheritance and private fields on Exercism.", level: "Medium", topic: "Classes & Prototypes", url: "https://exercism.org/tracks/javascript" },
@@ -1122,10 +1287,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know how to avoid circular dependency pitfalls between modules.",
       "I can configure <script type='module'> or package.json type: module.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
+      DIRECT_RESOURCES.netNinjaJsPlaylist,
       makeDoc("js3-5-jsinfo", "JavaScript.info — Modules Introduction", "JavaScript.info", "https://javascript.info/modules-intro", "Covers module scope, strict mode, single evaluation, and browser loading."),
       makeDoc("js3-5-mdn", "MDN — JavaScript Modules Guide", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules", "Complete guide to import/export syntax, dynamic import(), and CORS."),
+      makeW3("js3-5-w3", "W3Schools — JavaScript Modules", "https://www.w3schools.com/js/js_modules.asp", "Clear named vs default import/export examples with runnable code."),
     ],
     exercises: [
       { title: "Modularize a Utility Library", description: "Split math, formatting, and validation helpers across ES modules.", level: "Easy", topic: "ES Modules", url: "https://exercism.org/tracks/javascript" },
@@ -1147,12 +1314,14 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I always handle rejected promises with try/catch or .catch().",
       "I can wrap a callback API (like setTimeout) inside new Promise().",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPromiseVideo, DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.elzeroJsPromiseVideo, DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.namasteJs2,
       DIRECT_RESOURCES.wdsPromises,
       DIRECT_RESOURCES.wdsAsyncAwait,
       makeDoc("js3-6-jsinfo", "JavaScript.info — Promises, Async/Await", "JavaScript.info", "https://javascript.info/async", "Full async chapter covering Promises, chaining, error handling, and async/await."),
       makeDoc("js3-6-mdn", "MDN — Using Promises", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises", "Official guide to Promise guarantees, composition, and error propagation."),
+      makeW3("js3-6-w3", "W3Schools — JavaScript Async / Await & Promises", "https://www.w3schools.com/js/js_async.asp", "Easy interactive examples converting callbacks into Promises and async/await."),
     ],
     exercises: [
       { title: "Async Data Fetcher", description: "Practice async/await, error handling, and Promise.all.", level: "Medium", topic: "Async JS", url: "https://exercism.org/tracks/javascript" },
@@ -1175,8 +1344,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can predict the console output of mixed sync + Promise + setTimeout snippets.",
       "I have simulated async execution in JS Visualizer 9000 or Loupe.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.tarmeezJsPlaylist],
     mainEn: [
+      DIRECT_RESOURCES.namasteJs1,
       DIRECT_RESOURCES.philipEventLoop,
       DIRECT_RESOURCES.jsv9000,
       DIRECT_RESOURCES.loupe,
@@ -1204,8 +1374,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can implement a reusable memoize(fn) wrapper using closures.",
       "I understand how function composition chains single-purpose functions.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.tarmeezJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
+      DIRECT_RESOURCES.namasteJs1,
       makeDoc("js4-1-mdn", "MDN — First-class Functions", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Glossary/First-class_Function", "Core definition and patterns for treating functions as values."),
       DIRECT_RESOURCES.eloquentJsBook,
     ],
@@ -1228,10 +1399,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand how yield pauses and resumes generator execution.",
       "I can generate an infinite ID or Fibonacci sequence safely with a generator.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
       makeDoc("js4-2-jsinfo", "JavaScript.info — Generators", "JavaScript.info", "https://javascript.info/generators", "Explains yield, generator composition, and async iteration clearly."),
       makeDoc("js4-2-mdn", "MDN — Iterators and Generators", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Iterators_and_generators", "Complete reference for custom iterables and generator state."),
+      DIRECT_RESOURCES.jsTutor,
     ],
     exercises: [
       { title: "Custom Range Iterable", description: "Build a lazy range(start, end) generator usable in for..of.", level: "Medium", topic: "Generators", url: "https://javascript.info/generators" },
@@ -1252,10 +1424,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand why Symbol properties are skipped by for..in and JSON.stringify.",
       "I can attach metadata to an object without mutating its visible keys.",
     ],
-    mainAr: [DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsPlaylist],
+    mainAr: [DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsPlaylist, DIRECT_RESOURCES.hsoubJsArticles],
     mainEn: [
       makeDoc("js4-3-jsinfo", "JavaScript.info — WeakMap and WeakSet", "JavaScript.info", "https://javascript.info/weakmap-weakset", "Demonstrates object-key weak references and real caching examples."),
       makeDoc("js4-3-mdn", "MDN — Symbol Reference", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol", "Covers unique symbols, Symbol.for, and well-known symbols."),
+      DIRECT_RESOURCES.jsInfoHome,
     ],
     exercises: [
       { title: "WeakMap Cache Exercise", description: "Implement an object-keyed cache that frees memory automatically.", level: "Medium", topic: "WeakMap & Symbol", url: "https://javascript.info/weakmap-weakset" },
@@ -1276,10 +1449,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can build a validating Proxy that rejects invalid property values.",
       "I understand why Reflect pairs cleanly with Proxy traps.",
     ],
-    mainAr: [DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
       makeDoc("js4-4-jsinfo", "JavaScript.info — Proxy and Reflect", "JavaScript.info", "https://javascript.info/proxy", "Practical Proxy traps for defaults, validation, and observable objects."),
       makeDoc("js4-4-mdn", "MDN — Meta Programming", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Meta_programming", "Official overview of Proxy, Reflect, and handler traps."),
+      DIRECT_RESOURCES.ghJsQuestions,
     ],
     exercises: [
       { title: "Negative Array Indexing Proxy", description: "Create a Proxy wrapper allowing arr[-1] negative indexing.", level: "Hard", topic: "Proxy & Reflect", url: "https://javascript.info/proxy" },
@@ -1300,10 +1474,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I remember to clear intervals, event listeners, and AbortControllers on cleanup.",
       "I know how to take a heap snapshot in DevTools to spot retained objects.",
     ],
-    mainAr: [DIRECT_RESOURCES.hsoubJsArticles],
+    mainAr: [DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.hsoubJsWiki, DIRECT_RESOURCES.elzeroJsTutorials],
     mainEn: [
       makeDoc("js4-5-mdn", "MDN — Memory Management", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Memory_management", "Explains memory lifecycle, mark-and-sweep, and reference leaks."),
       makeDoc("js4-5-chrome", "Chrome DevTools — Fix Memory Problems", "Chrome Developers", "https://developer.chrome.com/docs/devtools/memory-problems", "Hands-on guide to diagnosing memory leaks and detached DOM trees."),
+      DIRECT_RESOURCES.ghCleanCodeJs,
     ],
     exercises: [
       { title: "Memory Leak Audit Checklist", description: "Practice spotting detached listeners and uncleaned timers in sample code.", level: "Medium", topic: "Memory & Performance", url: "https://developer.chrome.com/docs/devtools/memory-problems" },
@@ -1326,10 +1501,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can initialize and run tsc --init and tsc --watch.",
       "I know how to experiment quickly in the official TypeScript Playground.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.elzeroTsPlan],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.elzeroTsPlan],
     mainEn: [
       DIRECT_RESOURCES.moshTsVideo,
       makeDoc("ts1-1-handbook", "TypeScript Handbook — The Basics", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/basic-types.html", "Official intro explaining static type-checking and tsc compiler behavior."),
+      makeW3("ts1-1-w3", "W3Schools — TypeScript Getting Started", "https://www.w3schools.com/typescript/typescript_getstarted.php", "Interactive setup walkthrough for tsc installation and tsconfig basics."),
+      DIRECT_RESOURCES.totalTsBeginner,
       DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
@@ -1351,10 +1528,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand when a function returns `void` vs `never`.",
       "I can type arrays of primitives and objects cleanly.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.elzeroTsPlan],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.elzeroTsPlan],
     mainEn: [
       DIRECT_RESOURCES.fccTsCourse,
       makeDoc("ts1-2-handbook", "TypeScript Handbook — Everyday Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/everyday-types.html", "Official guide to primitives, arrays, any, unions, and aliases."),
+      makeW3("ts1-2-w3", "W3Schools — TypeScript Simple & Special Types", "https://www.w3schools.com/typescript/typescript_simple_types.php", "Clear side-by-side examples for string, number, boolean, any, and unknown."),
+      DIRECT_RESOURCES.totalTsBeginner,
       DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
@@ -1376,8 +1555,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I explicitly type function parameters and public API return types.",
       "I understand how const vs let changes inferred literal vs widened types.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
+      DIRECT_RESOURCES.moshTsVideo,
       makeDoc("ts1-3-handbook", "TypeScript Docs — Type Inference", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/type-inference.html", "Explains best common type and contextual typing rules."),
       DIRECT_RESOURCES.tsPlayground,
     ],
@@ -1400,10 +1580,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can define a reusable function type alias for callbacks.",
       "I know how to type async functions returning Promise<T>.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.elzeroTsPlan],
     mainEn: [
-      makeDoc("ts1-4-handbook", "TypeScript Handbook — More on Functions", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/functions.html", "Covers function type expressions, call signatures, and optional params."),
       DIRECT_RESOURCES.moshTsVideo,
+      makeDoc("ts1-4-handbook", "TypeScript Handbook — More on Functions", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/functions.html", "Covers function type expressions, call signatures, and optional params."),
+      makeW3("ts1-4-w3", "W3Schools — TypeScript Functions", "https://www.w3schools.com/typescript/typescript_functions.php", "Interactive examples of parameter types, return types, and optional params."),
+      DIRECT_RESOURCES.totalTsBeginner,
     ],
     exercises: [
       { title: "Typed Utility Functions", description: "Write strictly typed formatter and filter callbacks on Exercism.", level: "Easy", topic: "Typed Functions", url: "https://exercism.org/tracks/typescript" },
@@ -1424,9 +1606,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can narrow a union type using typeof or equality checks before using type-specific methods.",
       "I know how & combines object types into an intersection.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
+      DIRECT_RESOURCES.traversyTsCourse,
       makeDoc("ts1-5-handbook", "TypeScript Docs — Union & Literal Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types", "Official explanation of unions, narrowing, type aliases, and literals."),
+      makeW3("ts1-5-w3", "W3Schools — TypeScript Union Types", "https://www.w3schools.com/typescript/typescript_union_types.php", "Interactive union type snippets and quick type-checking exercises."),
+      DIRECT_RESOURCES.totalTsBeginner,
       DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
@@ -1450,10 +1635,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can extend a base interface without duplicating shared properties.",
       "I know the practical differences between interface and type.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
-      makeDoc("ts2-1-handbook", "TypeScript Handbook — Object Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/objects.html", "Deep guide on property modifiers, extending types, and index signatures."),
       DIRECT_RESOURCES.traversyTsCourse,
+      makeDoc("ts2-1-handbook", "TypeScript Handbook — Object Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/objects.html", "Deep guide on property modifiers, extending types, and index signatures."),
+      makeW3("ts2-1-w3", "W3Schools — TypeScript Aliases & Interfaces", "https://www.w3schools.com/typescript/typescript_aliases_and_interfaces.php", "Clean comparison between type aliases and interfaces with runnable examples."),
+      DIRECT_RESOURCES.totalTsBeginner,
     ],
     exercises: [
       { title: "Domain Data Modeling", description: "Model User, Product, and Order interfaces with readonly IDs.", level: "Easy", topic: "Interfaces", url: "https://exercism.org/tracks/typescript" },
@@ -1474,10 +1661,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can enforce an interface contract on a class using `implements`.",
       "I know that TS access modifiers check at compile time while #private enforces at runtime.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.elzeroTsPlan],
     mainEn: [
-      makeDoc("ts2-2-handbook", "TypeScript Handbook — Classes", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/classes.html", "Covers fields, constructors, implements, visibility, and abstract classes."),
       DIRECT_RESOURCES.fccTsCourse,
+      makeDoc("ts2-2-handbook", "TypeScript Handbook — Classes", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/classes.html", "Covers fields, constructors, implements, visibility, and abstract classes."),
+      makeW3("ts2-2-w3", "W3Schools — TypeScript Classes", "https://www.w3schools.com/typescript/typescript_classes.php", "Interactive walkthrough of public/private/protected visibility and inheritance."),
+      DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
       { title: "BankAccount Class Contract", description: "Implement encapsulated class state with private balance and interface contract.", level: "Medium", topic: "TS Classes", url: "https://exercism.org/tracks/typescript" },
@@ -1498,10 +1687,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can write a type-safe `getProperty<T, K extends keyof T>(obj: T, key: K)` helper.",
       "I can constrain a generic type to objects with specific properties.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
-      makeDoc("ts2-3-handbook", "TypeScript Handbook — Generics", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/generics.html", "Authoritative guide to generic functions, classes, and constraints."),
       DIRECT_RESOURCES.fccTsCourse,
+      makeDoc("ts2-3-handbook", "TypeScript Handbook — Generics", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/generics.html", "Authoritative guide to generic functions, classes, and constraints."),
+      makeW3("ts2-3-w3", "W3Schools — TypeScript Basic Generics", "https://www.w3schools.com/typescript/typescript_basic_generics.php", "Easy interactive examples introducing generic functions, classes, and extends."),
+      DIRECT_RESOURCES.totalTsBeginner,
     ],
     exercises: [
       { title: "Generic Stack & Response Wrapper", description: "Build a type-safe Stack<T> class and generic API helper.", level: "Medium", topic: "Generics", url: "https://www.typescriptlang.org/play" },
@@ -1522,9 +1713,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can use discriminated unions with a `kind` or `status` tag cleanly.",
       "I know why `as const` unions are often lighter than runtime enums.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
+      DIRECT_RESOURCES.fccTsCourse,
       makeDoc("ts2-4-handbook", "TypeScript Handbook — Narrowing", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/narrowing.html", "Deep guide on type guards, truthiness narrowing, discriminated unions, and never."),
+      makeW3("ts2-4-w3", "W3Schools — TypeScript Enums & Tuples", "https://www.w3schools.com/typescript/typescript_enums.php", "Interactive guide to numeric/string enums and tuple positions."),
       DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
@@ -1548,9 +1741,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know the difference between Exclude/Extract (for unions) and Pick/Omit (for objects).",
       "I can type lookup tables cleanly with Record<KeyUnion, ValueType>.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
       makeDoc("ts3-1-handbook", "TypeScript Reference — Utility Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/utility-types.html", "Complete official reference with examples for every built-in utility type."),
+      makeW3("ts3-1-w3", "W3Schools — TypeScript Utility Types", "https://www.w3schools.com/typescript/typescript_utility_types.php", "Interactive Partial, Required, Record, Omit, and Pick examples."),
+      DIRECT_RESOURCES.totalTsBeginner,
       DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
@@ -1572,10 +1767,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand how `T extends U ? A : B` distributes over union types.",
       "I can use `infer R` inside a conditional type to unwrap a Promise or array.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.tarmeezTsVideo, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.elzeroTsPlaylist],
     mainEn: [
       makeDoc("ts3-2-cond", "TypeScript Handbook — Conditional Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/conditional-types.html", "Covers conditional logic, distributive unions, and the infer keyword."),
       makeDoc("ts3-2-mapped", "TypeScript Handbook — Mapped Types", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/2/mapped-types.html", "Covers mapping modifiers and key remapping with `as`."),
+      DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
       { title: "Rebuild Partial & Readonly", description: "Implement MyPartial<T> and UnwrapPromise<T> from scratch in TS Playground.", level: "Hard", topic: "Advanced Types", url: "https://www.typescriptlang.org/play" },
@@ -1596,10 +1792,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know what a `.d.ts` file does and how DefinitelyTyped (`@types/...`) works.",
       "I prefer ES modules over `namespace` in modern projects.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.elzeroTsPlan],
     mainEn: [
       makeDoc("ts3-3-mod", "TypeScript Handbook — Modules", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/modules.html", "Explains ES module resolution, type-only imports, and interop."),
       makeDoc("ts3-3-ns", "TypeScript Docs — Namespaces vs Modules", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/namespaces-and-modules.html", "Explains when namespaces existed and why modules replaced them."),
+      DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
       { title: "Write a .d.ts Declaration", description: "Create type declarations for a plain JS helper module.", level: "Medium", topic: "Modules & Declarations", url: "https://www.typescriptlang.org/play" },
@@ -1621,10 +1818,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know the difference between legacy experimentalDecorators and TS 5 standard decorators.",
       "I can read a NestJS/Angular decorated class and understand what each decorator annotates.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.hsoubTsWiki, DIRECT_RESOURCES.tarmeezTsVideo],
     mainEn: [
       makeDoc("ts4-1-dec", "TypeScript Handbook — Decorators", "TypeScript Official", "https://www.typescriptlang.org/docs/handbook/decorators.html", "Official documentation of decorator factories, evaluation order, and metadata."),
       DIRECT_RESOURCES.tsPlayground,
+      DIRECT_RESOURCES.ghCleanCodeJs,
     ],
     exercises: [
       { title: "Log Method Decorator", description: "Build a simple decorator that logs method calls and arguments.", level: "Hard", topic: "Decorators", url: "https://www.typescriptlang.org/play" },
@@ -1644,9 +1842,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand what `strictNullChecks` and `noUncheckedIndexedAccess` protect against.",
       "I know how `moduleResolution: bundler` differs from `nodenext`.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.elzeroTsPlan],
+    mainAr: [DIRECT_RESOURCES.elzeroTsPlaylist, DIRECT_RESOURCES.elzeroTsPlan, DIRECT_RESOURCES.hsoubTsWiki],
     mainEn: [
       makeDoc("ts4-2-tsconfig", "TypeScript Official — TSConfig Reference", "TypeScript Official", "https://www.typescriptlang.org/tsconfig/", "Interactive documentation for every single compiler flag in tsconfig.json."),
+      DIRECT_RESOURCES.traversyTsCourse,
+      DIRECT_RESOURCES.tsPlayground,
     ],
     exercises: [
       { title: "Strict Config Migration", description: "Enable strict mode flags in TS Playground and resolve hidden null bugs.", level: "Medium", topic: "tsconfig", url: "https://www.typescriptlang.org/play" },
@@ -1670,11 +1870,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand why O(log n) comes from repeatedly halving the search space.",
       "I can weigh time-vs-space tradeoffs (e.g. using a Hash Map to drop O(n²) to O(n)).",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.programmingAdvicesAlg1],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
+      DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("ds1-1-bigo", "Big-O Algorithm Complexity Cheat Sheet", "Big-O Cheat Sheet", "https://www.bigocheatsheet.com/", "Visual complexity growth chart plus operations table for all data structures.", "Articles & Tutorials"),
       makeDoc("ds1-1-gfg", "GeeksforGeeks — Asymptotic Analysis (Big O)", "GeeksforGeeks", "https://www.geeksforgeeks.org/analysis-of-algorithms-set-1-asymptotic-analysis/", "Step-by-step examples showing how to derive time complexity.", "Articles & Tutorials"),
-      DIRECT_RESOURCES.abdulBariAlgPlaylist,
+      makeW3("ds1-1-w3", "W3Schools — DSA Time Complexity Theory", "https://www.w3schools.com/dsa/dsa_timecomplexity_theory.php", "Clear visual intro to Big O growth curves and runtime analysis."),
     ],
     exercises: [
       { title: "Complexity Drill on Loops", description: "Analyze 5 snippets (single loop, nested, half-step) and write their Big O.", level: "Easy", topic: "Big O", url: "https://www.freecodecamp.org/news/big-o-cheat-sheet-time-complexity-chart/" },
@@ -1695,11 +1896,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can reverse an array in-place using O(1) extra space.",
       "I understand amortized O(1) push in dynamic arrays.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubJsWiki],
+    mainAr: [DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.hsoubJsWiki],
     mainEn: [
-      DIRECT_RESOURCES.visualgoArray,
-      makeDoc("ds1-2-programiz", "Programiz — Array Data Structure", "Programiz", "https://www.programiz.com/dsa/array", "Visual memory-slot diagrams showing indexing, insertion, and deletion.", "Articles & Tutorials"),
       DIRECT_RESOURCES.fccDsaJs,
+      makeDoc("ds1-2-programiz", "Programiz — Array Data Structure", "Programiz", "https://www.programiz.com/dsa/array", "Visual memory-slot diagrams showing indexing, insertion, and deletion.", "Articles & Tutorials"),
+      makeW3("ds1-2-w3", "W3Schools — DSA Arrays Tutorial", "https://www.w3schools.com/dsa/dsa_theory_arrays.php", "Interactive step-through showing how arrays store elements and perform algorithms."),
+      DIRECT_RESOURCES.visualgoArray,
     ],
     exercises: [
       { title: "Maximum Subarray", description: "Solve contiguous subarray optimization on LeetCode.", level: "Medium", topic: "Arrays", url: "https://leetcode.com/problems/maximum-subarray/" },
@@ -1720,8 +1922,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can check if two strings are anagrams in O(n) time.",
       "I understand ASCII/UTF-16 character codes via charCodeAt().",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.elzeroPsPlaylist],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
+      DIRECT_RESOURCES.fccDsaJs,
       makeDoc("ds1-3-programiz", "Programiz — String Data Structure & Algorithms", "Programiz", "https://www.programiz.com/dsa/string", "Clear introduction to string operations and pattern matching.", "Articles & Tutorials"),
       makeDoc("ds1-3-gfg", "GeeksforGeeks — String Data Structure", "GeeksforGeeks", "https://www.geeksforgeeks.org/string-data-structure/", "Covers string storage, common operations, and interview patterns.", "Articles & Tutorials"),
     ],
@@ -1746,11 +1949,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know when a Doubly Linked List is needed over a Singly Linked List.",
       "I can reverse a Linked List iteratively in O(n) time and O(1) space.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoList,
-      makeDoc("ds2-1-programiz", "Programiz — Linked List Data Structure", "Programiz", "https://www.programiz.com/dsa/linked-list", "Visual diagrams of head/next pointers and operations.", "Articles & Tutorials"),
       DIRECT_RESOURCES.fccDsaJs,
+      makeDoc("ds2-1-programiz", "Programiz — Linked List Data Structure", "Programiz", "https://www.programiz.com/dsa/linked-list", "Visual diagrams of head/next pointers and operations.", "Articles & Tutorials"),
+      makeW3("ds2-1-w3", "W3Schools — DSA Linked Lists Theory", "https://www.w3schools.com/dsa/dsa_theory_linkedlists.php", "Interactive diagrams comparing arrays vs linked lists and node pointers."),
+      DIRECT_RESOURCES.visualgoList,
     ],
     exercises: [
       { title: "Merge Two Sorted Lists", description: "Splice two sorted linked lists cleanly using dummy node pointers.", level: "Easy", topic: "Linked Lists", url: "https://leetcode.com/problems/merge-two-sorted-lists/" },
@@ -1770,11 +1974,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can validate nested brackets ({[]}) using a Stack.",
       "I know how expression evaluation and browser back-history use Stacks.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoList,
-      makeDoc("ds2-2-programiz", "Programiz — Stack Data Structure", "Programiz", "https://www.programiz.com/dsa/stack", "Step-by-step LIFO diagrams and implementation walkthrough.", "Articles & Tutorials"),
       DIRECT_RESOURCES.fccDsaJs,
+      makeDoc("ds2-2-programiz", "Programiz — Stack Data Structure", "Programiz", "https://www.programiz.com/dsa/stack", "Step-by-step LIFO diagrams and implementation walkthrough.", "Articles & Tutorials"),
+      makeW3("ds2-2-w3", "W3Schools — DSA Stacks Tutorial", "https://www.w3schools.com/dsa/dsa_data_stacks.php", "Interactive LIFO push/pop walkthroughs with runnable examples."),
+      DIRECT_RESOURCES.visualgoList,
     ],
     exercises: [
       { title: "Valid Parentheses", description: "Classic Stack challenge matching brackets in O(n) time.", level: "Easy", topic: "Stacks", url: "https://leetcode.com/problems/valid-parentheses/" },
@@ -1795,10 +2000,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can implement an O(1) Queue using head/tail pointers.",
       "I understand how BFS uses a Queue to process nodes level by level.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoList,
+      DIRECT_RESOURCES.fccDsaJs,
       makeDoc("ds2-3-programiz", "Programiz — Queue Data Structure", "Programiz", "https://www.programiz.com/dsa/queue", "Visual enqueue/dequeue diagrams and circular queue logic.", "Articles & Tutorials"),
+      makeW3("ds2-3-w3", "W3Schools — DSA Queues Tutorial", "https://www.w3schools.com/dsa/dsa_data_queues.php", "Interactive FIFO enqueue/dequeue operations and visual queue trace."),
+      DIRECT_RESOURCES.visualgoList,
     ],
     exercises: [
       { title: "Build a Pointer-Based Queue", description: "Implement enqueue/dequeue in O(1) without Array.shift() in JS.", level: "Easy", topic: "Queues", url: "https://github.com/trekhleb/javascript-algorithms" },
@@ -1819,11 +2026,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know average vs worst-case time complexity of Hash Table operations.",
       "I naturally reach for a Hash Map when checking existence or counting frequencies.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoHash,
-      makeDoc("ds2-4-programiz", "Programiz — Hash Table Data Structure", "Programiz", "https://www.programiz.com/dsa/hash-table", "Visual explanation of hashing, collisions, and chaining.", "Articles & Tutorials"),
       DIRECT_RESOURCES.fccDsaJs,
+      makeDoc("ds2-4-programiz", "Programiz — Hash Table Data Structure", "Programiz", "https://www.programiz.com/dsa/hash-table", "Visual explanation of hashing, collisions, and chaining.", "Articles & Tutorials"),
+      makeW3("ds2-4-w3", "W3Schools — DSA Hash Tables Theory", "https://www.w3schools.com/dsa/dsa_theory_hashtables.php", "Interactive step-by-step breakdown of hash functions, buckets, and collisions."),
+      DIRECT_RESOURCES.visualgoHash,
     ],
     exercises: [
       { title: "Two Sum", description: "Optimize pair lookup from O(n²) to O(n) using a Hash Map.", level: "Easy", topic: "Hash Tables", url: "https://leetcode.com/problems/two-sum/" },
@@ -1847,11 +2055,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can draw the recursion tree for Fibonacci or factorial.",
       "I understand why missing or unreachable base cases cause stack overflow.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.recursionViz,
       makeDoc("ds3-1-jsinfo", "JavaScript.info — Recursion and Stack", "JavaScript.info", "https://javascript.info/recursion", "Traces execution context stack frames during recursion with crystal clarity."),
       makeDoc("ds3-1-gfg", "GeeksforGeeks — Introduction to Recursion", "GeeksforGeeks", "https://www.geeksforgeeks.org/recursion/", "Explains base conditions, direct vs indirect recursion, and stack frames.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.recursionViz,
     ],
     exercises: [
       { title: "Visualize Recursive Calls", description: "Run factorial, Fibonacci, and subset trees in Recursion Visualizer.", level: "Easy", topic: "Recursion", url: "https://recursion.vercel.app/" },
@@ -1872,11 +2080,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can compute the height of a binary tree recursively.",
       "I know how Level-order traversal uses a Queue.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoBst,
       DIRECT_RESOURCES.neetcodeTrees,
       makeDoc("ds3-2-programiz", "Programiz — Binary Tree", "Programiz", "https://www.programiz.com/dsa/binary-tree", "Visual guide to binary tree properties and types.", "Articles & Tutorials"),
+      makeW3("ds3-2-w3", "W3Schools — DSA Trees Theory", "https://www.w3schools.com/dsa/dsa_theory_trees.php", "Clear visual introduction to nodes, roots, leaves, and tree traversals."),
+      DIRECT_RESOURCES.visualgoBst,
     ],
     exercises: [
       { title: "Invert Binary Tree", description: "Recursively swap left and right subtrees cleanly.", level: "Easy", topic: "Binary Trees", url: "https://leetcode.com/problems/invert-binary-tree/" },
@@ -1897,11 +2106,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know the 3 cases of BST node deletion (leaf, 1 child, 2 children).",
       "I understand why sorted insertions without balancing turn a BST into a linked list.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoBst,
-      makeDoc("ds3-3-programiz", "Programiz — Binary Search Tree", "Programiz", "https://www.programiz.com/dsa/binary-search-tree", "Visualizes BST search, insertion, and all 3 deletion cases.", "Articles & Tutorials"),
       DIRECT_RESOURCES.neetcodeTrees,
+      makeDoc("ds3-3-programiz", "Programiz — Binary Search Tree", "Programiz", "https://www.programiz.com/dsa/binary-search-tree", "Visualizes BST search, insertion, and all 3 deletion cases.", "Articles & Tutorials"),
+      makeW3("ds3-3-w3", "W3Schools — DSA Binary Search Trees", "https://www.w3schools.com/dsa/dsa_data_binarysearchtrees.php", "Interactive animations of BST search, insert, delete, and inorder traversal."),
+      DIRECT_RESOURCES.visualgoBst,
     ],
     exercises: [
       { title: "Trace BST Deletion in VisuAlgo", description: "Animate deleting a 2-child node using its inorder successor.", level: "Medium", topic: "BST", url: "https://visualgo.net/en/bst" },
@@ -1922,11 +2132,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know why peek is O(1) while insert and extract are O(log n).",
       "I recognize Top-K largest/smallest problems as natural Priority Queue candidates.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoHeap,
-      makeDoc("ds3-4-programiz", "Programiz — Heap Data Structure", "Programiz", "https://www.programiz.com/dsa/heap-data-structure", "Clear diagrams of array-to-tree mapping and heapify steps.", "Articles & Tutorials"),
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
+      makeDoc("ds3-4-programiz", "Programiz — Heap Data Structure", "Programiz", "https://www.programiz.com/dsa/heap-data-structure", "Clear diagrams of array-to-tree mapping and heapify steps.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.visualgoHeap,
     ],
     exercises: [
       { title: "Build a Min-Heap Class in JS", description: "Implement insert, extractMin, and heapifyUp/Down using an array.", level: "Medium", topic: "Heaps", url: "https://github.com/trekhleb/javascript-algorithms" },
@@ -1949,11 +2159,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can build a graph representation from an edge list [[u, v], ...].",
       "I understand why a `visited` Set is mandatory in graphs with cycles.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoGraph,
       DIRECT_RESOURCES.neetcodeGraphs,
       makeDoc("ds4-1-programiz", "Programiz — Graph Data Structure", "Programiz", "https://www.programiz.com/dsa/graph", "Clear comparison of graph terminology and representations.", "Articles & Tutorials"),
+      makeW3("ds4-1-w3", "W3Schools — DSA Graphs Theory", "https://www.w3schools.com/dsa/dsa_theory_graphs.php", "Interactive diagrams introducing vertices, edges, weights, and adjacency."),
+      DIRECT_RESOURCES.visualgoGraph,
     ],
     exercises: [
       { title: "Graph Representation Practice", description: "Convert an edge list into an adjacency list and count node degrees.", level: "Medium", topic: "Graphs", url: "https://visualgo.net/en/graphds" },
@@ -1973,11 +2184,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I remember to mark `isEndOfWord` on terminal nodes.",
       "I can implement a TrieNode class using a JS Map or object.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
+      DIRECT_RESOURCES.fccDsaJs,
       makeDoc("ds4-2-programiz", "Programiz — Trie Data Structure", "Programiz", "https://www.programiz.com/dsa/trie", "Visual node breakdown showing character edges and end-of-word flags.", "Articles & Tutorials"),
       DIRECT_RESOURCES.usfcaVisualizations,
-      DIRECT_RESOURCES.fccDsaJs,
     ],
     exercises: [
       { title: "Interactive Trie Animation", description: "Insert and search prefix words in the USFCA Trie visualizer.", level: "Medium", topic: "Tries", url: "https://www.cs.usfca.edu/~galles/visualization/Algorithms.html" },
@@ -1997,11 +2208,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can trace how path compression flattens the tree during find().",
       "I know how Union-Find detects a cycle when adding an edge (u, v).",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
+      DIRECT_RESOURCES.neetcodeGraphs,
       makeDoc("ds4-3-cp", "CP-Algorithms — Disjoint Set Union", "CP-Algorithms", "https://cp-algorithms.com/data_structures/disjoint_set_union.html", "Gold-standard breakdown of path compression, union by size/rank, and applications."),
       DIRECT_RESOURCES.usfcaVisualizations,
-      DIRECT_RESOURCES.neetcodeGraphs,
     ],
     exercises: [
       { title: "Union-Find Connected Components", description: "Implement DSU with path compression in JavaScript.", level: "Hard", topic: "DSU", url: "https://cp-algorithms.com/data_structures/disjoint_set_union.html" },
@@ -2022,9 +2233,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know best case O(1), average O(n), and worst case O(n) for Linear Search.",
       "I know why sorting an array just to search once is slower than Linear Search.",
     ],
-    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
+      DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("alg1-1-programiz", "Programiz — Linear Search Algorithm", "Programiz", "https://www.programiz.com/dsa/linear-search", "Clean step-by-step trace and complexity breakdown.", "Articles & Tutorials"),
+      makeW3("alg1-1-w3", "W3Schools — DSA Linear Search", "https://www.w3schools.com/dsa/dsa_algo_linearsearch.php", "Interactive step-by-step simulation of sequential array scanning."),
       DIRECT_RESOURCES.algorithmVisualizer,
     ],
     exercises: [
@@ -2045,10 +2258,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand why `left + Math.floor((right - left) / 2)` avoids integer overflow.",
       "I know why Binary Search runs in O(log n) time and O(1) space.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      makeDoc("alg1-2-programiz", "Programiz — Binary Search Algorithm", "Programiz", "https://www.programiz.com/dsa/binary-search", "Visualizes low, mid, and high pointer updates step by step.", "Articles & Tutorials"),
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
+      makeDoc("alg1-2-programiz", "Programiz — Binary Search Algorithm", "Programiz", "https://www.programiz.com/dsa/binary-search", "Visualizes low, mid, and high pointer updates step by step.", "Articles & Tutorials"),
+      makeW3("alg1-2-w3", "W3Schools — DSA Binary Search", "https://www.w3schools.com/dsa/dsa_algo_binarysearch.php", "Interactive visual trace showing how each check halves the search space."),
       DIRECT_RESOURCES.algorithmVisualizer,
     ],
     exercises: [
@@ -2069,11 +2283,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know why all three have O(n²) worst-case time and O(1) space.",
       "I know why Insertion Sort is used inside hybrid sorts for tiny subarrays.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.elDesoukiDsPlaylist, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoSorting,
-      makeDoc("alg1-3-programiz", "Programiz — Sorting Algorithms Overview", "Programiz", "https://www.programiz.com/dsa/sorting-algorithm", "Compares time/space complexity and stability across classic sorts.", "Articles & Tutorials"),
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
+      makeDoc("alg1-3-programiz", "Programiz — Sorting Algorithms Overview", "Programiz", "https://www.programiz.com/dsa/sorting-algorithm", "Compares time/space complexity and stability across classic sorts.", "Articles & Tutorials"),
+      makeW3("alg1-3-w3", "W3Schools — DSA Bubble, Selection & Insertion Sort", "https://www.w3schools.com/dsa/dsa_algo_bubblesort.php", "Interactive sorting animations with live step-by-step array swaps."),
+      DIRECT_RESOURCES.visualgoSorting,
     ],
     exercises: [
       { title: "Animate Basic Sorts", description: "Compare swap counts of Bubble, Selection, and Insertion Sort on VisuAlgo.", level: "Easy", topic: "Basic Sorting", url: "https://visualgo.net/en/sorting" },
@@ -2093,11 +2308,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I understand how pivot choice affects Quick Sort performance.",
       "I can compare Merge Sort vs Quick Sort on space, stability, and worst-case guarantees.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoSorting,
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("alg1-4-programiz", "Programiz — Merge Sort Algorithm", "Programiz", "https://www.programiz.com/dsa/merge-sort", "Visual divide-and-merge tree with full complexity analysis.", "Articles & Tutorials"),
+      makeW3("alg1-4-w3", "W3Schools — DSA Merge Sort & Quick Sort", "https://www.w3schools.com/dsa/dsa_algo_mergesort.php", "Interactive divide-and-conquer simulations for Merge Sort and Quick Sort."),
+      DIRECT_RESOURCES.visualgoSorting,
     ],
     exercises: [
       { title: "Implement Merge Sort in JS", description: "Write recursive mergeSort and trace its call tree.", level: "Medium", topic: "Divide & Conquer", url: "https://github.com/trekhleb/javascript-algorithms" },
@@ -2119,10 +2335,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can use slow/fast pointers to remove duplicates in-place.",
       "I know the difference between Two Pointers and Sliding Window.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.elzeroPsPlaylist],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.elzeroPsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      makeDoc("alg2-1-gfg", "GeeksforGeeks — Two Pointers Technique", "GeeksforGeeks", "https://www.geeksforgeeks.org/two-pointers-technique/", "Clear examples showing pair sum and pointer movement invariants.", "Articles & Tutorials"),
       DIRECT_RESOURCES.neetcodeBlind75,
+      makeDoc("alg2-1-gfg", "GeeksforGeeks — Two Pointers Technique", "GeeksforGeeks", "https://www.geeksforgeeks.org/two-pointers-technique/", "Clear examples showing pair sum and pointer movement invariants.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.neetcodeRoadmap,
     ],
     exercises: [
       { title: "Valid Palindrome & Pair Sum", description: "Solve classic Two Pointers problems from the NeetCode Roadmap.", level: "Easy", topic: "Two Pointers", url: "https://neetcode.io/roadmap" },
@@ -2142,10 +2359,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can shrink a variable window until a constraint becomes valid again.",
       "I recognize 'longest/shortest contiguous subarray/substring' as Sliding Window.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
-      makeDoc("alg2-2-gfg", "GeeksforGeeks — Window Sliding Technique", "GeeksforGeeks", "https://www.geeksforgeeks.org/window-sliding-technique/", "Walks through brute force O(n*k) vs sliding window O(n).", "Articles & Tutorials"),
       DIRECT_RESOURCES.neetcodeBlind75,
+      makeDoc("alg2-2-gfg", "GeeksforGeeks — Window Sliding Technique", "GeeksforGeeks", "https://www.geeksforgeeks.org/window-sliding-technique/", "Walks through brute force O(n*k) vs sliding window O(n).", "Articles & Tutorials"),
+      DIRECT_RESOURCES.neetcodeRoadmap,
     ],
     exercises: [
       { title: "Sliding Window Track", description: "Practice fixed and dynamic window challenges on NeetCode.", level: "Medium", topic: "Sliding Window", url: "https://neetcode.io/roadmap" },
@@ -2164,10 +2382,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can build `prefix[i]` and compute `sum(L, R)` in O(1) without off-by-one bugs.",
       "I understand why multiple range-sum queries make Prefix Sum far faster than looping.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
       makeDoc("alg2-3-gfg", "GeeksforGeeks — Prefix Sum Array & Applications", "GeeksforGeeks", "https://www.geeksforgeeks.org/prefix-sum-array-implementation-applications-competitive-programming/", "Covers 1D prefix sums, range queries, and equilibrium patterns.", "Articles & Tutorials"),
       DIRECT_RESOURCES.algorithmVisualizer,
+      DIRECT_RESOURCES.ghJsAlgorithms,
     ],
     exercises: [
       { title: "Range Sum & Subarray Practice", description: "Solve cumulative sum problems and compare O(n*q) vs O(n + q).", level: "Easy", topic: "Prefix Sum", url: "https://leetcode.com/problemset/" },
@@ -2187,11 +2406,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I always undo my choice (`path.pop()` or restore visited state) after the recursive call.",
       "I can draw the backtracking decision tree for subsets of [1, 2, 3].",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.programmingAdvicesAlg2, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
+      DIRECT_RESOURCES.neetcodeBlind75,
       makeDoc("alg2-4-programiz", "Programiz — Backtracking Algorithm", "Programiz", "https://www.programiz.com/dsa/backtracking-algorithm", "Visualizes state-space trees and backtracking steps.", "Articles & Tutorials"),
       DIRECT_RESOURCES.recursionViz,
-      DIRECT_RESOURCES.neetcodeBlind75,
     ],
     exercises: [
       { title: "Subsets & Combinations Tree", description: "Trace backtracking calls on Recursion Visualizer and NeetCode.", level: "Medium", topic: "Backtracking", url: "https://neetcode.io/roadmap" },
@@ -2214,11 +2433,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know when BFS is required (shortest unweighted path) vs when DFS fits (components/paths).",
       "I can traverse a 2D grid safely checking row/col boundaries.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.adelNasimDsPlaylist],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
-      DIRECT_RESOURCES.visualgoBfsDfs,
       DIRECT_RESOURCES.neetcodeGraphs,
       makeDoc("alg3-1-programiz", "Programiz — BFS Graph Traversal", "Programiz", "https://www.programiz.com/dsa/graph-bfs", "Step-by-step queue and visited-set animation.", "Articles & Tutorials"),
+      makeW3("alg3-1-w3", "W3Schools — DSA Graphs Traversal (BFS & DFS)", "https://www.w3schools.com/dsa/dsa_algo_graphs_traversal.php", "Interactive comparison tracing BFS queue order vs DFS recursion order."),
+      DIRECT_RESOURCES.visualgoBfsDfs,
     ],
     exercises: [
       { title: "Grid & Graph BFS/DFS", description: "Practice Number of Islands and graph connectivity on NeetCode.", level: "Medium", topic: "BFS & DFS", url: "https://neetcode.io/roadmap" },
@@ -2238,10 +2458,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know why sorting is often the first step in greedy interval problems.",
       "I can explain why Coin Change fails with Greedy for coins [1, 3, 4] and target 6.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
-      makeDoc("alg3-2-programiz", "Programiz — Greedy Algorithm", "Programiz", "https://www.programiz.com/dsa/greedy-algorithm", "Explains greedy choice property and counterexamples clearly.", "Articles & Tutorials"),
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
+      makeDoc("alg3-2-programiz", "Programiz — Greedy Algorithm", "Programiz", "https://www.programiz.com/dsa/greedy-algorithm", "Explains greedy choice property and counterexamples clearly.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.neetcodeRoadmap,
     ],
     exercises: [
       { title: "Greedy Intervals & Jump Problems", description: "Practice Greedy challenges on NeetCode Roadmap.", level: "Medium", topic: "Greedy", url: "https://neetcode.io/roadmap" },
@@ -2262,10 +2483,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can convert a slow recursive solution into memoized DP.",
       "I can trace a bottom-up DP table for Climbing Stairs or Coin Change.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("alg3-3-programiz", "Programiz — Dynamic Programming", "Programiz", "https://www.programiz.com/dsa/dynamic-programming", "Contrasts memoization vs tabulation with clear step traces.", "Articles & Tutorials"),
+      makeW3("alg3-3-w3", "W3Schools — DSA Dynamic Programming", "https://www.w3schools.com/dsa/dsa_ref_dynamic_programming.php", "Accessible step-by-step breakdown of memoization and tabulation."),
       DIRECT_RESOURCES.recursionViz,
     ],
     exercises: [
@@ -2288,11 +2510,12 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know why Topological Sort only exists for DAGs (Directed Acyclic Graphs).",
       "I can implement Kahn's algorithm using an in-degree array and a Queue.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
-      DIRECT_RESOURCES.visualgoSssp,
       makeDoc("alg3-4-cp-dijk", "CP-Algorithms — Dijkstra's Algorithm", "CP-Algorithms", "https://cp-algorithms.com/graph/dijkstra.html", "Detailed proof, O(E log V) implementation, and edge relaxation logic."),
       makeDoc("alg3-4-cp-topo", "CP-Algorithms — Topological Sorting", "CP-Algorithms", "https://cp-algorithms.com/graph/topological-sort.html", "Explains dependency ordering and cycle detection cleanly."),
+      makeW3("alg3-4-w3", "W3Schools — DSA Dijkstra's Algorithm", "https://www.w3schools.com/dsa/dsa_algo_graphs_dijkstra.php", "Interactive shortest-path walkthrough showing distance updates node by node."),
+      DIRECT_RESOURCES.visualgoSssp,
     ],
     exercises: [
       { title: "Simulate Dijkstra on VisuAlgo", description: "Watch priority queue relaxation step by step on weighted graphs.", level: "Hard", topic: "Shortest Paths", url: "https://visualgo.net/en/sssp" },
@@ -2314,8 +2537,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I inspect constraints (like max array size) to rule out slow brute-force solutions early.",
       "I trace at least one tricky example by hand first.",
     ],
-    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.elzeroPsPlaylist],
+    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
+      DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("ps1-1-fcc", "freeCodeCamp — How to Solve Coding Problems", "freeCodeCamp", "https://www.freecodecamp.org/news/how-to-solve-coding-problems/", "Actionable 4-step framework: understand, plan, divide, and refine.", "Articles & Tutorials"),
       DIRECT_RESOURCES.neetcodeRoadmap,
     ],
@@ -2337,10 +2561,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can draw a clean flowchart for a multi-step decision process.",
       "I translate pseudocode blocks cleanly into well-named functions.",
     ],
-    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1],
+    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
-      DIRECT_RESOURCES.diagramsNet,
       makeDoc("ps1-2-programiz", "Programiz — Flowchart in Programming", "Programiz", "https://www.programiz.com/article/flowchart-programming", "Standard flowchart symbols and practical programming examples.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.diagramsNet,
+      DIRECT_RESOURCES.exercismJs,
     ],
     exercises: [
       { title: "Design a Flowchart First", description: "Draw a flowchart in diagrams.net for prime checking or ATM logic.", level: "Easy", topic: "Pseudocode & Flowcharts", url: "https://app.diagrams.net/" },
@@ -2360,10 +2585,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I test minimum and maximum constraint boundaries.",
       "I trace variable values manually when an unexpected output occurs.",
     ],
-    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.elzeroPsPlaylist],
+    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.hsoubJsArticles, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
       makeDoc("ps1-3-fcc", "freeCodeCamp — How to Test Your Code & Edge Cases", "freeCodeCamp", "https://www.freecodecamp.org/news/how-to-test-code/", "Practical guide to boundary values, assertions, and defensive testing.", "Articles & Tutorials"),
       DIRECT_RESOURCES.jsTutor,
+      DIRECT_RESOURCES.exercismJs,
     ],
     exercises: [
       { title: "Edge-Case Hunt", description: "Write 5 edge-case test inputs for a palindrome and max-element function.", level: "Easy", topic: "Edge Cases", url: "https://exercism.org/tracks/javascript" },
@@ -2385,8 +2611,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know why prime checking only needs divisors up to √n.",
       "I can handle negative numbers and zero safely in math functions.",
     ],
-    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.elzeroPsPlaylist],
+    mainAr: [DIRECT_RESOURCES.programmingAdvicesAlg1, DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
+      DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("ps2-1-hr", "HackerRank — Algorithms Warmup", "HackerRank", "https://www.hackerrank.com/domains/algorithms", "Great starting ladder for math, divisibility, and number logic.", "Practice & Coding Challenges"),
       DIRECT_RESOURCES.exercismJs,
     ],
@@ -2408,10 +2635,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can rotate or reverse an array cleanly.",
       "I check string immutability and case normalization on text problems.",
     ],
-    mainAr: [DIRECT_RESOURCES.elzeroPsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
-      DIRECT_RESOURCES.visualgoArray,
       DIRECT_RESOURCES.neetcodeBlind75,
+      DIRECT_RESOURCES.visualgoArray,
+      DIRECT_RESOURCES.exercismJs,
     ],
     exercises: [
       { title: "Maximum Subarray", description: "Practice Kadane's O(n) single-pass algorithm.", level: "Medium", topic: "Array Problems", url: "https://leetcode.com/problems/maximum-subarray/" },
@@ -2432,10 +2660,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I know when a fixed 26-letter array can replace a Map for lowercase strings.",
       "I can detect duplicates in O(n) using a Set.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.elzeroPsPlaylist],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.elzeroPsPlaylist],
     mainEn: [
-      makeDoc("ps2-3-gfg", "GeeksforGeeks — Frequency Counting Technique", "GeeksforGeeks", "https://www.geeksforgeeks.org/frequency-counting/", "Explains frequency maps and fixed-alphabet counting arrays.", "Articles & Tutorials"),
       DIRECT_RESOURCES.neetcodeBlind75,
+      makeDoc("ps2-3-gfg", "GeeksforGeeks — Frequency Counting Technique", "GeeksforGeeks", "https://www.geeksforgeeks.org/frequency-counting/", "Explains frequency maps and fixed-alphabet counting arrays.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.visualgoHash,
     ],
     exercises: [
       { title: "Contains Duplicate", description: "Detect duplicates in O(n) using a Set.", level: "Easy", topic: "Frequency Counter", url: "https://leetcode.com/problems/contains-duplicate/" },
@@ -2457,10 +2686,11 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can solve Two Sum in O(n) from memory and explain why it beats O(n²).",
       "I check the Map before inserting the current element so indices never collide.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
-      makeDoc("ps3-1-neet", "NeetCode — Two Sum Explained & Solution", "NeetCode", "https://neetcode.io/solutions/two-sum", "Visual breakdown comparing brute force, sorting, and O(n) Hash Map.", "Articles & Tutorials"),
       DIRECT_RESOURCES.neetcodeBlind75,
+      makeDoc("ps3-1-neet", "NeetCode — Two Sum Explained & Solution", "NeetCode", "https://neetcode.io/solutions/two-sum", "Visual breakdown comparing brute force, sorting, and O(n) Hash Map.", "Articles & Tutorials"),
+      DIRECT_RESOURCES.neetcodeRoadmap,
     ],
     exercises: [
       { title: "Two Sum (LeetCode #1)", description: "Solve the classic Hash Map lookup problem.", level: "Easy", topic: "Hash Map", url: "https://leetcode.com/problems/two-sum/" },
@@ -2479,8 +2709,9 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I check `!stack.length` before popping and verify `stack.length === 0` at return.",
       "I understand how a monotonic stack maintains increasing/decreasing order.",
     ],
-    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.adelNasimDsPlaylist, DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles],
     mainEn: [
+      DIRECT_RESOURCES.neetcodeBlind75,
       DIRECT_RESOURCES.visualgoList,
       DIRECT_RESOURCES.neetcodeRoadmap,
     ],
@@ -2501,7 +2732,7 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can solve tree depth and tree inversion cleanly with recursion.",
       "I can write BFS and DFS on both adjacency lists and 2D grids.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
       DIRECT_RESOURCES.neetcodeTrees,
       DIRECT_RESOURCES.neetcodeGraphs,
@@ -2525,7 +2756,7 @@ const LESSON_SPECS: Record<string, LessonSpec> = {
       "I can derive the recurrence relation for Climbing Stairs and Coin Change.",
       "I always test small base cases (0, 1) before filling the DP table.",
     ],
-    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel],
+    mainAr: [DIRECT_RESOURCES.mostafaSaadChannel, DIRECT_RESOURCES.hsoubDsaArticles, DIRECT_RESOURCES.mostafaSaadGithub],
     mainEn: [
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
       DIRECT_RESOURCES.recursionViz,
@@ -2577,7 +2808,7 @@ export const SUBJECTS: SubjectItem[] = [
         roadmapNote: {
           title: "Ready for Parallel Practice & TypeScript Basics",
           required: ["js1-1", "js1-2", "js1-3", "js1-4", "js1-5", "js1-6"],
-          text: "بعد ما تخلصي JavaScript Level 1 (Fundamentals)، تقدري تبدأي Problem Solving Level 1 & 2 (Thinking & Beginner Practice) بالتوازي مع تكملة Core JavaScript (Level 2). وكمان ممكن تفتحي مقدمة TypeScript (Level 1) لو حابة.",
+          text: "بعد ما تخلص JavaScript Level 1 (Fundamentals)، تقدر تبدأ Problem Solving Level 1 & 2 (Thinking & Beginner Practice) بالتوازي مع تكملة Core JavaScript (Level 2). وكمان ممكن تفتح مقدمة TypeScript (Level 1) لو حابب.",
           links: [
             { label: "Open Problem Solving Track", subjectId: "ps" },
             { label: "Peek at TypeScript Level 1", subjectId: "ts" },
@@ -2597,11 +2828,12 @@ export const SUBJECTS: SubjectItem[] = [
         name: "Level 2 — Core JavaScript",
         description: "Essential data handling skills for real projects, TypeScript, and DSA.",
         roadmapNote: {
-          title: "Milestone Note: Ready to Start Data Structures & TypeScript!",
+          title: "Milestone Note: Ready to Start Data Structures, Algorithms & TypeScript!",
           required: ["js1-1", "js1-2", "js1-3", "js1-4", "js1-5", "js1-6", "js2-1", "js2-2", "js2-3", "js2-4", "js2-5", "js2-6"],
-          text: "مش لازم تخلصي Advanced JavaScript بالكامل علشان تبدأي Data Structures! بمجرد ما تخلصي Level 2 (Core JavaScript — Arrays, Objects, Methods, Map/Set)، تقدري تبدأي Data Structures (Level 1 & 2) وكمان TypeScript Fundamentals بالتوازي مع تكملة Intermediate JavaScript (Level 3).",
+          text: "مش لازم تخلص Advanced JavaScript بالكامل علشان تبدأ Data Structures & Algorithms! بمجرد ما تخلص Level 2 (Core JavaScript — Arrays, Objects, Methods, Map/Set)، تقدر تبدأ مسار الـ Data Structures والـ Algorithms مع بعض، وكمان TypeScript Fundamentals بالتوازي مع تكملة Intermediate JavaScript (Level 3).",
           links: [
             { label: "Start Data Structures →", subjectId: "ds" },
+            { label: "Start Algorithms →", subjectId: "alg" },
             { label: "Start TypeScript →", subjectId: "ts" },
           ],
         },
@@ -2619,9 +2851,9 @@ export const SUBJECTS: SubjectItem[] = [
         name: "Level 3 — Intermediate JavaScript",
         description: "Understand how JavaScript executes behind the scenes and master asynchronous flows.",
         roadmapNote: {
-          title: "Milestone Note: Ready to Start Node.js & Backend!",
+          title: "Milestone Note: Ready for Async Projects, Algorithms & Backend!",
           required: ["js2-1", "js2-2", "js2-4", "js3-5", "js3-6", "js3-7"],
-          text: "بعد ما تخلصي Level 3 (بالذات Modules, Promises, Async/Await, و Event Loop)، انتي جاهزة تماماً تبدأي Node.js وبناء الـ Backend APIs بالتوازي مع تكملة Level 4 (Advanced JS) ومسار الـ Algorithms.",
+          text: "بعد ما تخلص Level 3 (بالذات Modules, Promises, Async/Await, و Event Loop)، انت جاهز تماماً تبني مشاريع حقيقية أو تبدأ Node.js & Backend APIs بالتوازي مع تكملة Level 4 (Advanced JS) ومسار الـ Data Structures & Algorithms.",
           links: [
             { label: "Continue to Algorithms →", subjectId: "alg" },
             { label: "Practice Problem Solving →", subjectId: "ps" },
@@ -2666,7 +2898,7 @@ export const SUBJECTS: SubjectItem[] = [
         roadmapNote: {
           title: "Parallel Study Tip: TypeScript + Core JS",
           required: ["ts1-1", "ts1-2", "ts1-3", "ts1-4", "ts1-5"],
-          text: "ممتاز! بمجرد ما تخلصي TypeScript Level 1 تقدري تطبقي الـ Types على مشاريع الـ JavaScript الصغيرة فوراً، وتكملي Level 2 (Interfaces & Generics) بالتوازي مع Intermediate JS أو Node.js.",
+          text: "ممتاز! بمجرد ما تخلص TypeScript Level 1 تقدر تطبق الـ Types على مشاريع الـ JavaScript الصغيرة فوراً، وتكمل Level 2 (Interfaces & Generics) بالتوازي مع Intermediate JS أو مسار الـ DSA.",
           links: [
             { label: "Review JS Level 3 →", subjectId: "js" },
           ],
@@ -2736,7 +2968,7 @@ export const SUBJECTS: SubjectItem[] = [
         roadmapNote: {
           title: "Milestone Note: Ready for Searching, Sorting & Patterns!",
           required: ["ds1-1", "ds1-2", "ds1-3", "ds2-1", "ds2-2", "ds2-3", "ds2-4"],
-          text: "بمجرد ما تخلصي Level 1 & 2 في Data Structures (Arrays, Linked Lists, Stacks, Queues, Hash Tables)، تقدري تبدأي Algorithms Level 1 & 2 (Searching, Sorting, Two Pointers, Sliding Window) بالتوازي مع تكملة Trees & Graphs هنا!",
+          text: "بمجرد ما تخلص Level 1 & 2 في Data Structures (Arrays, Linked Lists, Stacks, Queues, Hash Tables)، تقدر تبدأ Algorithms Level 1 & 2 (Searching, Sorting, Two Pointers, Sliding Window) بالتوازي مع تكملة Trees & Graphs هنا!",
           links: [
             { label: "Start Algorithms →", subjectId: "alg" },
             { label: "Practice DS Problems →", subjectId: "ps" },
@@ -2798,7 +3030,7 @@ export const SUBJECTS: SubjectItem[] = [
         roadmapNote: {
           title: "Bridge Note: Connect Patterns to Daily Problem Solving",
           required: ["alg2-1", "alg2-2", "alg2-3"],
-          text: "الـ Patterns دي (Two Pointers, Sliding Window, Prefix Sum) هي العمود الفقري لمعظم مسائل المقابلات. قبل ما تدخلي على Level 3 (BFS & DFS)، تأكدي إنك فاهمة Graphs و Queues و Recursion من قسم Data Structures.",
+          text: "الـ Patterns دي (Two Pointers, Sliding Window, Prefix Sum) هي العمود الفقري لمعظم مسائل المقابلات. قبل ما تدخل على Level 3 (BFS & DFS)، اتأكد إنك فاهم Graphs و Queues و Recursion من قسم Data Structures.",
           links: [
             { label: "Review Graphs & Recursion (DS) →", subjectId: "ds" },
             { label: "Apply in Problem Solving →", subjectId: "ps" },
@@ -2868,7 +3100,7 @@ export const SUBJECTS: SubjectItem[] = [
 ];
 
 // ============================================
-// 4. ROADMAP MILESTONES (5-STAGE BILINGUAL ROADMAP)
+// 4. ROADMAP MILESTONES (4-STAGE CONSOLIDATED ROADMAP)
 // ============================================
 
 export const MILESTONES: MilestoneItem[] = [
@@ -2880,16 +3112,16 @@ export const MILESTONES: MilestoneItem[] = [
     required: ["js1-1", "js1-2", "js1-3", "js1-4", "js1-5", "js1-6"],
     recommended: ["ps1-1", "ps1-2"],
     description:
-      "دي نقطة البداية الأساسية. اتعلمي هنا Variables, Data Types, Operators, Conditions, Loops و Functions كويس جداً، ومعاها تمارين بسيطة من Problem Solving Level 1.",
+      "دي نقطة البداية الأساسية. اتعلم هنا Variables, Data Types, Operators, Conditions, Loops و Functions كويس جداً، ومعاها تمارين بسيطة من Problem Solving Level 1.",
     prerequisites: [
-      "لا توجد متطلبات سابقة — ابدأي هنا مباشرة من الصفر.",
+      "لا توجد متطلبات سابقة — ابدأ هنا مباشرة من الصفر.",
       "JavaScript Level 1 (js1-1 to js1-6).",
     ],
     skills: [
       "كتابة Functions نظيفة وفهم الفرق بين let و const و var.",
       "التحكم في مسار الكود بالـ Conditions والـ Loops بدون أخطاء حدود.",
     ],
-    next: "بعد المرحلة دي تقدري تبدأي Level 2 (Core JavaScript)، وكمان تبدأي TypeScript Level 1 و Problem Solving Level 2 بالتوازي.",
+    next: "بعد المرحلة دي تقدر تبدأ Level 2 (Core JavaScript)، وكمان تبدأ TypeScript Level 1 و Problem Solving Level 2 بالتوازي.",
     parallel: [
       "Problem Solving Level 1 & 2 (Understanding, Pseudocode, Math Problems).",
       "تطبيقات صغيرة بالـ Loops والـ Functions بدل مجرد القراءة.",
@@ -2897,106 +3129,75 @@ export const MILESTONES: MilestoneItem[] = [
   },
   {
     id: "start-dsa",
-    stage: "Stage 2A — Core JS & Readiness for DSA",
-    title: "Core JavaScript & TypeScript · جاهزة تبدأي Data Structures",
+    stage: "Stage 2 — Core JS, TypeScript & Readiness for DSA",
+    title: "Core JavaScript & TypeScript · جاهز تبدأ Data Structures & Algorithms",
     target: "js",
     required: ["js2-1", "js2-2", "js2-3", "js2-4", "js2-5", "js2-6"],
-    recommended: ["ts1-1", "ts1-2", "ts1-3", "ts1-4", "ts1-5"],
+    recommended: ["ts1-1", "ts1-2", "ts1-3", "ts1-4", "ts1-5", "js3-5", "js3-6", "js3-7"],
     description:
-      "مش لازم تخلصي Advanced JavaScript بالكامل علشان تبدأي Data Structures! بمجرد ما تبقي مرتاحة في Arrays, Objects, Strings, Array Methods, Map و Set، تقدري تبدأي Data Structures و TypeScript بالتوازي مع Intermediate JavaScript.",
+      "مش لازم تخلص Advanced JavaScript بالكامل علشان تبدأ Data Structures & Algorithms! بمجرد ما تبقى مرتاح في Arrays, Objects, Strings, Array Methods, Map و Set، تقدر تبدأ مسار الـ Data Structures والـ Algorithms مع بعض بالتوازي مع TypeScript و Intermediate JS.",
     prerequisites: [
       "JavaScript Level 1 (Fundamentals: Variables, Conditions, Loops, Functions).",
       "القدرة على استخدام Arrays, Objects, Loops و Array Methods (map/filter/reduce).",
     ],
     skills: [
       "التعامل مع Arrays و Objects و Strings و Map/Set بثقة.",
-      "فهم References والفرق بين Shallow Copy و Deep Copy.",
+      "فهم References والفرق بين Shallow Copy و Deep Copy، وإضافة Type Safety بـ TypeScript.",
     ],
-    next: "ابدأي Data Structures Level 1 (Big O, Arrays, Strings) وكملي TypeScript Level 1 & 2 بالتوازي.",
+    next: "ابدأ Stage 3 (Data Structures & Algorithms معاً) وكمّل Async JS (Promises, Async/Await, Event Loop) بالتوازي.",
     parallel: [
-      "TypeScript Fundamentals (ts1) بالتوازي مع JavaScript Level 3.",
+      "TypeScript Fundamentals (ts1 & ts2) بالتوازي مع JavaScript Level 3.",
       "Problem Solving Level 2 (Arrays, Strings, Frequency Counting).",
     ],
   },
   {
-    id: "start-node",
-    stage: "Stage 2B — Asynchronous JS & Backend Readiness",
-    title: "Ready to Start Node.js · جاهزة تبدأي Backend",
-    target: "js",
-    required: ["js3-5", "js3-6", "js3-7"],
-    recommended: ["js3-1", "js3-2", "js3-3", "js3-4"],
-    description:
-      "تقدري تبدأي Node.js بعد ما تخلصي JavaScript Fundamentals و Core Concepts، وتكوني فاهمة كويس التعامل مع Modules و Promises / Async-Await و الـ Event Loop.",
-    prerequisites: [
-      "JavaScript Level 1 & Level 2 بالكامل.",
-      "ES Modules (js3-5), Callbacks/Promises/Async-Await (js3-6), و Event Loop (js3-7).",
-    ],
-    skills: [
-      "تقسيم الكود باستخدام import/export.",
-      "التعامل مع Async APIs و Error Handling باستخدام try/catch.",
-      "فهم الفرق بين Call Stack و Microtasks و Macrotasks.",
-    ],
-    next: "ابدأي Node.js (npm, File System, HTTP, Express & REST APIs) وطبقي معها TypeScript.",
-    parallel: [
-      "كملي JavaScript Level 4 (Advanced JS) وقت ما تحتاجيه في مشاريعك.",
-      "استمري في Data Structures & Problem Solving بشكل أسبوعي منتظم.",
-    ],
-  },
-  {
     id: "node-ds",
-    stage: "Stage 3 — Data Structures",
-    title: "Data Structures Roadmap (Linear -> Trees -> Graphs)",
+    stage: "Stage 3 — Data Structures & Algorithms (Combined)",
+    title: "Data Structures & Algorithms Roadmap · المسار المدمج",
     target: "ds",
-    required: ["ds1-1", "ds1-2", "ds1-3", "ds2-1", "ds2-2", "ds2-3", "ds2-4"],
-    recommended: ["ds3-1", "ds3-2", "ds3-3"],
+    secondaryTarget: "alg",
+    required: [
+      "ds1-1",
+      "ds1-2",
+      "ds1-3",
+      "ds2-1",
+      "ds2-2",
+      "ds2-3",
+      "ds2-4",
+      "alg1-1",
+      "alg1-2",
+      "alg1-3",
+      "alg1-4",
+      "alg2-1",
+      "alg2-2",
+      "alg2-3",
+    ],
+    recommended: ["ds3-1", "ds3-2", "ds4-1", "alg3-1"],
     description:
-      "ابدأي بـ Big O و Arrays و Linked Lists و Stacks و Queues و Hash Tables. وقبل ما تدخلي على Trees و Binary Search Trees، اتأكدي إنك فاهمة Recursion و أساسيات Linked Lists كويس.",
+      "لأن الـ Data Structures والـ Algorithms بيكملوا بعض، ذاكرهم كمسار واحد مترابط: ابدأ بـ Big O و Arrays و Linked Lists و Stacks و Queues و Hash Tables، وطبق عليها فوراً خوارزميات البحث والترتيب والـ Two Pointers والـ Sliding Window، وبعدين كمّل Recursion و Trees و Graphs و BFS/DFS و DP.",
     prerequisites: [
-      "JavaScript Core (Arrays, Objects, Functions, Map/Set).",
-      "DS Level 1 & Level 2 (Big O, Arrays, Strings, Linked Lists, Stacks, Queues, Hash Tables).",
+      "JavaScript Level 1 & Level 2 (Arrays, Objects, Functions, Map/Set).",
+      "قبل Level 3 (BFS/DFS & Shortest Paths): اتأكد إنك فاهم Recursion (ds3-1) و Graphs (ds4-1).",
     ],
     skills: [
-      "تحليل Time & Space Complexity لأي كود بتكتبيه.",
-      "اختيار الهيكل الأنسب للمشكلة (Array vs LinkedList vs Stack vs Queue vs HashMap).",
+      "تحليل Time & Space Complexity لأي كود بتكتبه واختيار الهيكل الأنسب للمشكلة.",
+      "تحويل الحلول البطيئة O(n²) لحلول O(n) أو O(log n) بـ Binary Search و Two Pointers و Sliding Window.",
     ],
-    next: "بعد DS Level 2 تقدري تبدأي Algorithms Level 1 & 2 فوراً، وتكملي Trees & Heaps & Graphs بالتدريج.",
+    next: "بعد إتقان الهياكل الأساسية والـ Patterns، ادخل على Trees, Heaps, Graphs, Backtracking و Dynamic Programming بالتطبيق العملي.",
     parallel: [
-      "تطبيق كل Data Structure بالكود في JavaScript أو TypeScript.",
-      "حل مسائل Two Sum, Valid Parentheses, و Valid Anagram في قسم Problem Solving.",
-    ],
-  },
-  {
-    id: "node-alg",
-    stage: "Stage 4 — Algorithms & Patterns",
-    title: "Algorithms Roadmap (Search/Sort -> Patterns -> Graph/DP)",
-    target: "alg",
-    required: ["alg1-1", "alg1-2", "alg1-3", "alg1-4", "alg2-1", "alg2-2", "alg2-3"],
-    recommended: ["ds3-1", "ds4-1"],
-    description:
-      "هنا بتتعلمي إزاي تسرّعي البحث والترتيب وتحوّلي الـ Brute Force O(n²) لحلول O(n) باستخدام Two Pointers و Sliding Window و Prefix Sum. وقبل دراسة BFS و DFS بعمق، اتأكدي إنك فاهمة تمثيل الـ Graphs و Queues و Stacks.",
-    prerequisites: [
-      "DS Level 1 & Level 2 (Arrays, Hash Tables, Stacks, Queues).",
-      "قبل Level 3 (BFS/DFS/Shortest Paths): لازم Recursion (ds3-1) و Graphs (ds4-1).",
-    ],
-    skills: [
-      "استخدام Binary Search على أي مساحة بحث مرتبة.",
-      "تطبيق Two Pointers و Sliding Window و Prefix Sum على مسائل المصفوفات والنصوص.",
-    ],
-    next: "ادخلي على Backtracking, BFS/DFS, Greedy, و Dynamic Programming مع التدريب العملي المستمر.",
-    parallel: [
-      "Problem Solving Level 3 (Interview Patterns).",
-      "مشاريع Node.js / TypeScript العملية علشان التوازن بين الـ Engineering والـ Problem Solving.",
+      "تطبيق كل Data Structure وخوارزمية بالكود في JavaScript أو TypeScript.",
+      "حل مسائل NeetCode Roadmap و Problem Solving Level 3 بالتوازي.",
     ],
   },
   {
     id: "stage-5-ps",
-    stage: "Stage 5 — Continuous Problem Solving",
+    stage: "Stage 4 — Continuous Problem Solving",
     title: "Problem Solving · مسار التدريب المستمر",
     target: "ps",
     required: ["ps1-1", "ps1-2", "ps1-3", "ps2-1", "ps2-2", "ps2-3"],
     recommended: ["ps3-1", "ps3-2", "ps3-3", "ps3-4"],
     description:
-      "الـ Problem Solving مش مادة منفصلة تستني تخلصي الباقي علشان تبدأيها — دي مهارة بتتذاكر بالتوازي من أول يوم مع JavaScript و Data Structures و Algorithms.",
+      "الـ Problem Solving مش مادة منفصلة تستنى تخلص الباقي علشان تبدأها — دي مهارة بتتذاكر بالتوازي من أول يوم مع JavaScript و Data Structures و Algorithms.",
     prerequisites: [
       "للمستوى 1 و 2: JavaScript Level 1 & 2 فقط.",
       "للمستوى 3: أساسيات Data Structures (Hash Tables, Stacks, Trees, Graphs) و Algorithms.",
@@ -3005,7 +3206,7 @@ export const MILESTONES: MilestoneItem[] = [
       "تحليل المسألة وكتابة Pseudocode واكتشاف الـ Edge Cases قبل كتابة الكود.",
       "ربط المسألة بالـ Pattern المناسب (Hash Map, Two Pointers, Sliding Window, BFS/DFS, DP).",
     ],
-    next: "كملي حل مسائل متنوعة من NeetCode Roadmap وشيتات د. مصطفى سعد بشكل منتظم (3–5 مسائل أسبوعياً).",
+    next: "كمّل حل مسائل متنوعة من NeetCode Roadmap وشيتات د. مصطفى سعد بشكل منتظم (3–5 مسائل أسبوعياً).",
     parallel: [
       "يتذاكر بالتوازي مع كل المستويات من JavaScript Level 1 لحد Algorithms Level 3.",
     ],
@@ -3045,6 +3246,7 @@ export function getOtherResourceSuggestions(item: LessonItem): ResourceItem[] {
   if (sid === "js") {
     pool.push(
       // Arabic
+      DIRECT_RESOURCES.tarmeezJsPlaylist,
       DIRECT_RESOURCES.elzeroJsPlaylist,
       DIRECT_RESOURCES.abdelrahmanJsPlaylist,
       DIRECT_RESOURCES.elzeroJsPlan,
@@ -3053,8 +3255,11 @@ export function getOtherResourceSuggestions(item: LessonItem): ResourceItem[] {
       DIRECT_RESOURCES.elzeroJsTutorials,
       DIRECT_RESOURCES.elzeroPsPlaylist,
       // English
+      DIRECT_RESOURCES.w3JsHome,
       DIRECT_RESOURCES.fccJsCourse,
       DIRECT_RESOURCES.netNinjaJsPlaylist,
+      DIRECT_RESOURCES.namasteJs1,
+      DIRECT_RESOURCES.namasteJs2,
       DIRECT_RESOURCES.eloquentJsBook,
       DIRECT_RESOURCES.jsInfoHome,
       makeDoc("lib-mdn-js", "MDN Web Docs — JavaScript Complete Reference", "MDN Web Docs", "https://developer.mozilla.org/en-US/docs/Web/JavaScript", "Authoritative Mozilla reference covering guides, syntax, and built-in objects."),
@@ -3069,10 +3274,14 @@ export function getOtherResourceSuggestions(item: LessonItem): ResourceItem[] {
   } else if (sid === "ts") {
     pool.push(
       // Arabic
+      DIRECT_RESOURCES.tarmeezTsVideo,
       DIRECT_RESOURCES.elzeroTsPlaylist,
       DIRECT_RESOURCES.elzeroTsPlan,
+      DIRECT_RESOURCES.hsoubTsWiki,
       DIRECT_RESOURCES.hsoubJsWiki,
       // English
+      DIRECT_RESOURCES.w3TsHome,
+      DIRECT_RESOURCES.totalTsBeginner,
       DIRECT_RESOURCES.moshTsVideo,
       DIRECT_RESOURCES.fccTsCourse,
       DIRECT_RESOURCES.traversyTsCourse,
@@ -3086,12 +3295,15 @@ export function getOtherResourceSuggestions(item: LessonItem): ResourceItem[] {
     pool.push(
       // Arabic
       DIRECT_RESOURCES.adelNasimDsPlaylist,
+      DIRECT_RESOURCES.elDesoukiDsPlaylist,
       DIRECT_RESOURCES.programmingAdvicesAlg1,
       DIRECT_RESOURCES.programmingAdvicesAlg2,
       DIRECT_RESOURCES.mostafaSaadChannel,
+      DIRECT_RESOURCES.hsoubDsaArticles,
       DIRECT_RESOURCES.mostafaSaadGithub,
       DIRECT_RESOURCES.elzeroPsPlaylist,
       // English
+      DIRECT_RESOURCES.w3DsaHome,
       DIRECT_RESOURCES.fccDsaJs,
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
       DIRECT_RESOURCES.neetcodeBlind75,
@@ -3114,8 +3326,10 @@ export function getOtherResourceSuggestions(item: LessonItem): ResourceItem[] {
       DIRECT_RESOURCES.programmingAdvicesAlg2,
       DIRECT_RESOURCES.elzeroPsPlaylist,
       DIRECT_RESOURCES.mostafaSaadChannel,
+      DIRECT_RESOURCES.hsoubDsaArticles,
       DIRECT_RESOURCES.mostafaSaadGithub,
       // English
+      DIRECT_RESOURCES.w3DsaHome,
       DIRECT_RESOURCES.neetcodeBlind75,
       DIRECT_RESOURCES.abdulBariAlgPlaylist,
       makeDoc("lib-fcc-ps", "freeCodeCamp — How to Solve Coding Problems", "freeCodeCamp", "https://www.freecodecamp.org/news/how-to-solve-coding-problems/", "Structured framework for reading constraints and planning solutions.", "Articles & Tutorials"),

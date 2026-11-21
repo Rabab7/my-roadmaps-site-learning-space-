@@ -1,14 +1,12 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import type { LevelItem, SubjectItem } from '../../core/models/curriculum.models';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
 import { LessonCardComponent } from '../lesson-card/lesson-card.component';
-import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.component';
 
 @Component({
   selector: 'app-subject-view',
-  standalone: true,
-  imports: [FormsModule, LessonCardComponent, RoadmapTimelineComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LessonCardComponent],
   template: `
     <section class="subject-page">
       <div class="subject-overview" [style.--track-color]="subject().accentColor">
@@ -34,21 +32,17 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
         </div>
       </div>
 
-      <div class="subject-milestones">
-        <app-roadmap-timeline [subjectFilter]="subject().id" />
-      </div>
-
       <div class="toolbar" role="search">
         <input
           type="search"
-          [ngModel]="searchQuery()"
-          (ngModelChange)="searchQuery.set($event)"
+          [value]="searchQuery()"
+          (input)="searchQuery.set($any($event.target).value)"
           placeholder="Search lessons by title, concept, or outcome..."
           aria-label="Filter lessons in current track"
         />
         <select
-          [ngModel]="levelFilter()"
-          (ngModelChange)="levelFilter.set($event)"
+          [value]="levelFilter()"
+          (change)="levelFilter.set($any($event.target).value)"
           aria-label="Filter by level"
         >
           <option value="all">All levels</option>
@@ -57,8 +51,8 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
           }
         </select>
         <select
-          [ngModel]="statusFilter()"
-          (ngModelChange)="statusFilter.set($event)"
+          [value]="statusFilter()"
+          (change)="statusFilter.set($any($event.target).value)"
           aria-label="Filter by completion status"
         >
           <option value="all">All statuses</option>

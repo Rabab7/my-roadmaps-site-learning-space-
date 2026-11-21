@@ -96,6 +96,7 @@ export interface MilestoneItem {
   stage: string;
   title: string;
   target: SubjectId;
+  secondaryTarget?: SubjectId;
   required: string[];
   recommended: string[];
   description: string;

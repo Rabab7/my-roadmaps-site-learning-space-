@@ -46,11 +46,10 @@ export class TrackerStoreService {
   readonly state = signal<LearningTrackerState>(this.createEmptyState());
   readonly hadCorruptedData = signal(false);
 
-  // Navigation & Modal UI State
+  // Navigation & UI State
   readonly activeView = signal<'dashboard' | SubjectId>('dashboard');
   readonly focusLessonId = signal<string | null>(null);
   readonly mobileMenuOpen = signal(false);
-  readonly authModalOpen = signal(false);
 
   // Intro Loading Scene State (7 seconds default)
   readonly introVisible = signal(false);
@@ -237,6 +236,12 @@ export class TrackerStoreService {
   // ============================================
 
   private initIntro(): void {
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/supabase') || window.location.pathname.startsWith('/cloud'))
+    ) {
+      return;
+    }
     try {
       const seen = sessionStorage.getItem('learningSpaceIntroSeen') === '1';
       if (!seen) {
@@ -305,15 +310,6 @@ export class TrackerStoreService {
 
   toggleMobileMenu(open?: boolean): void {
     this.mobileMenuOpen.set(typeof open === 'boolean' ? open : !this.mobileMenuOpen());
-  }
-
-  openAuthModal(): void {
-    this.authModalOpen.set(true);
-    this.mobileMenuOpen.set(false);
-  }
-
-  closeAuthModal(): void {
-    this.authModalOpen.set(false);
   }
 
   toggleTheme(): void {
@@ -442,15 +438,10 @@ export class TrackerStoreService {
 
     const prereqReadyMap: Record<string, string[]> = {
       'start-dsa': ['js1-1', 'js1-2', 'js1-3', 'js1-4', 'js1-5', 'js1-6'],
-      'start-node': [
-        'js1-1', 'js1-2', 'js1-3', 'js1-4', 'js1-5', 'js1-6',
-        'js2-1', 'js2-2', 'js2-3', 'js2-4', 'js2-5', 'js2-6',
-      ],
       'node-ds': [
         'js1-1', 'js1-2', 'js1-3', 'js1-4', 'js1-5', 'js1-6',
         'js2-1', 'js2-2', 'js2-3', 'js2-4', 'js2-5', 'js2-6',
       ],
-      'node-alg': ['ds1-1', 'ds1-2', 'ds1-3', 'ds2-1', 'ds2-2', 'ds2-3', 'ds2-4'],
     };
 
     const gate = prereqReadyMap[item.id] || [];

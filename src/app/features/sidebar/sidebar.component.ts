@@ -1,9 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
 
 @Component({
   selector: 'app-sidebar',
-  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <aside class="sidebar" [class.is-open]="store.mobileMenuOpen()" aria-label="Main navigation">
       <div class="brand">
@@ -62,23 +62,6 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
       </nav>
 
       <div class="sidebar-bottom">
-        <p class="side-label">Account &amp; Sync</p>
-        <button type="button" class="sidebar-action cloud-sync-btn" (click)="store.openAuthModal()">
-          <span class="action-glyph" aria-hidden="true">☁</span>
-          <span class="sidebar-action-copy">
-            @if (store.supabase.user(); as user) {
-              <strong>{{ user.email }}</strong>
-              <small>{{ store.supabase.syncStatus() === 'syncing' ? 'Syncing...' : 'Supabase Synced' }}</small>
-            } @else if (store.supabase.configured()) {
-              <strong>Sign In / Cloud Sync</strong>
-              <small>Sync across devices</small>
-            } @else {
-              <strong>Cloud Sync (Supabase)</strong>
-              <small>Local Mode active</small>
-            }
-          </span>
-        </button>
-
         <p class="side-label">Workspace Tools</p>
         <button type="button" class="sidebar-action" (click)="store.toggleTheme()">
           <span class="action-glyph" aria-hidden="true">◐</span>

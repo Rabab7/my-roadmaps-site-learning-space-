@@ -125,10 +125,6 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
             <div class="intro-progress-wrap" aria-hidden="true">
               <div class="intro-progress-bar"></div>
             </div>
-
-            <button type="button" class="intro-skip-btn" (click)="store.dismissIntroScene()">
-              Enter Workspace →
-            </button>
           </div>
         }
       </div>

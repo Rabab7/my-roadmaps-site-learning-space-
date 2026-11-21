@@ -1,10 +1,10 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import type { SubjectId } from '../../core/models/curriculum.models';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
 
 @Component({
   selector: 'app-roadmap-timeline',
-  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (items().length) {
       <div class="roadmap-timeline">
@@ -25,9 +25,6 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
             <div class="milestone-card-top">
               <span class="milestone-stage-label">{{ entry.milestone.stage }}</span>
               <span class="milestone-status-text">
-                @if (entry.info.status === 'ready' || entry.info.status === 'progress') {
-                  <span class="status-pulse-dot" aria-hidden="true"></span>
-                }
                 {{ entry.info.label }} · <span class="tabular">{{ entry.info.progress }}%</span>
               </span>
             </div>
@@ -51,6 +48,15 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
               >
                 Open {{ entry.milestone.target.toUpperCase() }} Track →
               </button>
+              @if (entry.milestone.secondaryTarget; as secTarget) {
+                <button
+                  type="button"
+                  class="note-jump-btn"
+                  (click)="store.navigateToSubject(secTarget)"
+                >
+                  Open {{ secTarget.toUpperCase() }} Track →
+                </button>
+              }
             </div>
 
             <details class="milestone-details-toggle">
@@ -100,6 +106,11 @@ export class RoadmapTimelineComponent {
     const target = this.subjectFilter();
     return this.store
       .milestoneStatuses()
-      .filter((entry) => !target || entry.milestone.target === target);
+      .filter(
+        (entry) =>
+          !target ||
+          entry.milestone.target === target ||
+          entry.milestone.secondaryTarget === target,
+      );
   });
 }

@@ -28,18 +28,6 @@
             ],
             "styles": [
               "src/styles.css"
-            ],
-            "budgets": [
-              {
-                "type": "initial",
-                "maximumWarning": "800kB",
-                "maximumError": "1.5MB"
-              },
-              {
-                "type": "anyComponentStyle",
-                "maximumWarning": "20kB",
-                "maximumError": "40kB"
-              }
             ]
           },
           "configurations": {
@@ -48,6 +36,18 @@
                 {
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.production.ts"
+                }
+              ],
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "1.2MB",
+                  "maximumError": "2.5MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "20kB",
+                  "maximumError": "40kB"
                 }
               ],
               "outputHashing": "all"

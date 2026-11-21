@@ -1,5 +1,5 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { OTHER_CATEGORY_ORDER, getOtherResourceSuggestions } from '../../core/data/curriculum.data';
 import type {
   LessonItem,
@@ -16,8 +16,8 @@ interface CategoryGroup {
 
 @Component({
   selector: 'app-lesson-card',
-  standalone: true,
-  imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule],
   template: `
     <article
       class="lesson-card"
@@ -109,7 +109,7 @@ interface CategoryGroup {
             <div class="resource-section-header">
               <div>
                 <h4>Main Recommended Resources</h4>
-                <p dir="auto">أفضل المصادر المباشرة المختارة خصيصاً للدرس ده — مقسمة بين العربي والإنجليزي.</p>
+                <p dir="auto">أفضل المصادر المباشرة المختارة خصيصاً للدرس ده — مقسمة بين العربي والإنجليزي وبحسب نوع المصدر.</p>
               </div>
               <span class="resource-count-text tabular">
                 {{ mainResources().ar.length + mainResources().en.length }} curated picks
@@ -117,77 +117,87 @@ interface CategoryGroup {
             </div>
 
             <div class="lang-split-container">
-              @if (mainResources().ar.length) {
+              @if (arabicMainGroups().length) {
                 <div class="lang-block lang-block-ar">
                   <div class="lang-block-header">
                     <h5 class="lang-block-title">المصادر العربية الأساسية · Arabic Resources</h5>
                     <span class="lang-block-count tabular">{{ mainResources().ar.length }} resources</span>
                   </div>
-                  <div class="main-recommended-grid">
-                    @for (res of mainResources().ar; track res.trackId) {
-                      @let done = store.isResourceChecked(res.trackId, res.legacyIds);
-                      <article class="resource-card" [class.completed]="done">
-                        <div class="resource-card-meta">
-                          {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
-                        </div>
-                        <h5 dir="auto">{{ res.title }}</h5>
-                        <div class="resource-card-author">{{ res.author }}</div>
-                        @if (res.why) {
-                          <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                  @for (group of arabicMainGroups(); track group.category) {
+                    <div class="main-category-block">
+                      <h6 class="main-category-title">{{ group.category }} ({{ group.items.length }})</h6>
+                      <div class="main-recommended-grid">
+                        @for (res of group.items; track res.trackId) {
+                          @let done = store.isResourceChecked(res.trackId, res.legacyIds);
+                          <article class="resource-card" [class.completed]="done">
+                            <div class="resource-card-meta">
+                              {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                            </div>
+                            <h5 dir="auto">{{ res.title }}</h5>
+                            <div class="resource-card-author">{{ res.author }}</div>
+                            @if (res.why) {
+                              <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                            }
+                            <div class="resource-card-actions">
+                              <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                                {{ res.cta || 'Open Resource' }} ↗
+                              </a>
+                              <label class="resource-completion">
+                                <input
+                                  type="checkbox"
+                                  [checked]="done"
+                                  (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
+                                />
+                                <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                              </label>
+                            </div>
+                          </article>
                         }
-                        <div class="resource-card-actions">
-                          <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
-                            {{ res.cta || 'Open Resource' }} ↗
-                          </a>
-                          <label class="resource-completion">
-                            <input
-                              type="checkbox"
-                              [checked]="done"
-                              (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
-                            />
-                            <span>{{ done ? 'Completed' : 'Mark done' }}</span>
-                          </label>
-                        </div>
-                      </article>
-                    }
-                  </div>
+                      </div>
+                    </div>
+                  }
                 </div>
               }
 
-              @if (mainResources().en.length) {
+              @if (englishMainGroups().length) {
                 <div class="lang-block lang-block-en">
                   <div class="lang-block-header">
                     <h5 class="lang-block-title">English Resources · المصادر الإنجليزية</h5>
                     <span class="lang-block-count tabular">{{ mainResources().en.length }} resources</span>
                   </div>
-                  <div class="main-recommended-grid">
-                    @for (res of mainResources().en; track res.trackId) {
-                      @let done = store.isResourceChecked(res.trackId, res.legacyIds);
-                      <article class="resource-card" [class.completed]="done">
-                        <div class="resource-card-meta">
-                          {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
-                        </div>
-                        <h5 dir="auto">{{ res.title }}</h5>
-                        <div class="resource-card-author">{{ res.author }}</div>
-                        @if (res.why) {
-                          <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                  @for (group of englishMainGroups(); track group.category) {
+                    <div class="main-category-block">
+                      <h6 class="main-category-title">{{ group.category }} ({{ group.items.length }})</h6>
+                      <div class="main-recommended-grid">
+                        @for (res of group.items; track res.trackId) {
+                          @let done = store.isResourceChecked(res.trackId, res.legacyIds);
+                          <article class="resource-card" [class.completed]="done">
+                            <div class="resource-card-meta">
+                              {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                            </div>
+                            <h5 dir="auto">{{ res.title }}</h5>
+                            <div class="resource-card-author">{{ res.author }}</div>
+                            @if (res.why) {
+                              <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                            }
+                            <div class="resource-card-actions">
+                              <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                                {{ res.cta || 'Open Resource' }} ↗
+                              </a>
+                              <label class="resource-completion">
+                                <input
+                                  type="checkbox"
+                                  [checked]="done"
+                                  (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
+                                />
+                                <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                              </label>
+                            </div>
+                          </article>
                         }
-                        <div class="resource-card-actions">
-                          <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
-                            {{ res.cta || 'Open Resource' }} ↗
-                          </a>
-                          <label class="resource-completion">
-                            <input
-                              type="checkbox"
-                              [checked]="done"
-                              (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
-                            />
-                            <span>{{ done ? 'Completed' : 'Mark done' }}</span>
-                          </label>
-                        </div>
-                      </article>
-                    }
-                  </div>
+                      </div>
+                    </div>
+                  }
                 </div>
               }
             </div>
@@ -209,14 +219,14 @@ interface CategoryGroup {
                 <div class="other-controls-row">
                   <input
                     type="search"
-                    [ngModel]="otherSearch()"
-                    (ngModelChange)="otherSearch.set($event)"
+                    [value]="otherSearch()"
+                    (input)="otherSearch.set($any($event.target).value)"
                     placeholder="Search resource title, author, or keyword..."
                     [attr.aria-label]="'Search other resources for ' + lesson().title"
                   />
                   <select
-                    [ngModel]="otherLang()"
-                    (ngModelChange)="otherLang.set($event)"
+                    [value]="otherLang()"
+                    (change)="otherLang.set($any($event.target).value)"
                     aria-label="Filter other resources by language"
                   >
                     <option value="All">All Languages</option>
@@ -224,8 +234,8 @@ interface CategoryGroup {
                     <option value="English">English Only</option>
                   </select>
                   <select
-                    [ngModel]="otherStatus()"
-                    (ngModelChange)="otherStatus.set($event)"
+                    [value]="otherStatus()"
+                    (change)="otherStatus.set($any($event.target).value)"
                     aria-label="Filter other resources by completion status"
                   >
                     <option value="All">All Statuses</option>
@@ -361,26 +371,24 @@ interface CategoryGroup {
           <!-- Add Personal Resource -->
           <div class="custom-resource">
             <h5>Add a Personal Resource</h5>
-            <form class="custom-form-grid" (ngSubmit)="submitCustomResource()">
+            <form class="custom-form-grid" [formGroup]="customForm" (ngSubmit)="submitCustomResource()">
               <input
                 type="text"
-                name="customName"
-                [(ngModel)]="customName"
+                formControlName="name"
                 placeholder="Resource title (e.g. Closures Article)"
                 aria-label="Resource title"
               />
               <input
                 type="url"
-                name="customUrl"
-                [(ngModel)]="customUrl"
+                formControlName="url"
                 placeholder="https://example.com/guide"
                 aria-label="Resource URL"
               />
-              <select name="customLang" [(ngModel)]="customLang" aria-label="Resource language">
+              <select formControlName="language" aria-label="Resource language">
                 <option value="Arabic">Arabic</option>
                 <option value="English">English</option>
               </select>
-              <select name="customType" [(ngModel)]="customType" aria-label="Resource category">
+              <select formControlName="type" aria-label="Resource category">
                 @for (cat of categoryOrder; track cat) {
                   <option [value]="cat">{{ cat }}</option>
                 }
@@ -388,8 +396,7 @@ interface CategoryGroup {
               <input
                 class="custom-form-full"
                 type="text"
-                name="customDesc"
-                [(ngModel)]="customDesc"
+                formControlName="description"
                 placeholder="Optional note: why is this resource helpful?"
                 aria-label="Optional description"
               />
@@ -454,11 +461,13 @@ export class LessonCardComponent {
   readonly otherStatus = signal<'All' | 'completed' | 'incomplete'>('All');
   readonly otherType = signal<'All' | ResourceCategory>('All');
 
-  customName = '';
-  customUrl = '';
-  customLang: ResourceLanguage = 'English';
-  customType: ResourceCategory = 'Articles & Tutorials';
-  customDesc = '';
+  readonly customForm = new FormGroup({
+    name: new FormControl('', { nonNullable: true }),
+    url: new FormControl('', { nonNullable: true }),
+    language: new FormControl<ResourceLanguage>('English', { nonNullable: true }),
+    type: new FormControl<ResourceCategory>('Articles & Tutorials', { nonNullable: true }),
+    description: new FormControl('', { nonNullable: true }),
+  });
 
   constructor() {
     effect(() => {
@@ -471,6 +480,13 @@ export class LessonCardComponent {
   readonly isCompleted = computed(() => Boolean(this.store.state().lessons[this.lesson().id]));
   readonly status = computed(() => this.store.getLessonStatus(this.lesson()));
   readonly mainResources = computed(() => this.store.getLessonMainResources(this.lesson()));
+
+  readonly arabicMainGroups = computed<CategoryGroup[]>(() =>
+    this.groupMainByCategory(this.mainResources().ar),
+  );
+  readonly englishMainGroups = computed<CategoryGroup[]>(() =>
+    this.groupMainByCategory(this.mainResources().en),
+  );
 
   readonly allOtherItems = computed<TrackedResourceItem[]>(() => {
     const les = this.lesson();
@@ -530,6 +546,13 @@ export class LessonCardComponent {
   readonly arabicOtherGroups = computed<CategoryGroup[]>(() => this.groupByCategory('Arabic'));
   readonly englishOtherGroups = computed<CategoryGroup[]>(() => this.groupByCategory('English'));
 
+  private groupMainByCategory(items: TrackedResourceItem[]): CategoryGroup[] {
+    return OTHER_CATEGORY_ORDER.map((cat) => ({
+      category: cat,
+      items: items.filter((r) => r.type === cat),
+    })).filter((g) => g.items.length > 0);
+  }
+
   private groupByCategory(lang: ResourceLanguage): CategoryGroup[] {
     const list = this.filteredOtherItems().filter((r) => r.language === lang);
     return OTHER_CATEGORY_ORDER.map((cat) => ({
@@ -543,17 +566,10 @@ export class LessonCardComponent {
   }
 
   submitCustomResource(): void {
-    const ok = this.store.addCustomResource(this.lesson().id, {
-      name: this.customName,
-      url: this.customUrl,
-      language: this.customLang,
-      type: this.customType,
-      description: this.customDesc,
-    });
+    const val = this.customForm.getRawValue();
+    const ok = this.store.addCustomResource(this.lesson().id, val);
     if (ok) {
-      this.customName = '';
-      this.customUrl = '';
-      this.customDesc = '';
+      this.customForm.patchValue({ name: '', url: '', description: '' });
       this.otherOpen.set(true);
     }
   }

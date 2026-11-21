@@ -1,45 +1,14 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { LessonItem, LevelItem, SubjectItem } from '../../core/models/curriculum.models';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
 import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.component';
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
-  imports: [FormsModule, RoadmapTimelineComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RoadmapTimelineComponent],
   template: `
     <section class="dashboard">
-      <!-- Cloud Sync Banner -->
-      <div class="sync-strip">
-        <div class="sync-strip-info">
-          <span
-            class="sync-indicator-dot"
-            [class.is-cloud]="!!store.supabase.user()"
-            aria-hidden="true"
-          ></span>
-          @if (store.supabase.user(); as user) {
-            <span>
-              Cloud Sync Active (<strong>{{ user.email }}</strong>) · {{ store.supabase.syncStatus() }}
-            </span>
-          } @else if (store.supabase.configured()) {
-            <span>Local Mode · Sign in to sync progress across devices via Supabase</span>
-          } @else {
-            <span>Local Storage Mode (<code>learningTracker_v2</code>) · Export/Import JSON or connect Supabase for multi-device sync</span>
-          }
-        </div>
-        <div class="sync-strip-actions">
-          @if (store.supabase.user()) {
-            <button type="button" class="note-jump-btn" (click)="store.syncNowToCloud()">
-              Sync Now
-            </button>
-          }
-          <button type="button" class="note-jump-btn" (click)="store.openAuthModal()">
-            {{ store.supabase.user() ? 'Account' : 'Cloud Sync' }}
-          </button>
-        </div>
-      </div>
-
       <!-- Hero Command Grid -->
       <div class="hero-grid">
         <article class="welcome-card">
@@ -47,7 +16,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
             <span class="welcome-kicker">Your Roadmap · خريطة التعلم</span>
             <h2>Learn step by step, without getting lost.</h2>
             <p dir="auto">
-              كل درس هنا معاه أهداف واضحة، أفضل المصادر المختارة بالعربي والإنجليزي، وتمارين عملية تحفظ تقدمك تلقائياً وتزامنه مع حسابك.
+              كل درس هنا معاه أهداف واضحة، أفضل المصادر المختارة بالعربي والإنجليزي، وتمارين عملية بتحفظ تقدمك تلقائياً.
             </p>
             <div class="hero-actions">
               @if (store.nextRecommendedLesson(); as next) {
@@ -165,8 +134,8 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
         <div class="dashboard-search-wrap">
           <input
             type="search"
-            [ngModel]="searchQuery()"
-            (ngModelChange)="searchQuery.set($event)"
+            [value]="searchQuery()"
+            (input)="searchQuery.set($any($event.target).value)"
             placeholder="Search any lesson across all tracks..."
             aria-label="Search lessons across all tracks"
           />
@@ -244,7 +213,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
         }
       </div>
 
-      <!-- 5-Stage Roadmap Timeline -->
+      <!-- 4-Stage Consolidated Roadmap Timeline -->
       <section id="roadmapSection" class="roadmap-section">
         <div class="section-heading">
           <div>
