@@ -29,77 +29,177 @@ interface PublicConfigResponse {
 @Injectable({ providedIn: 'root' })
 export class SupabaseService {
   private client: SupabaseClient | null = null;
-  private initialized = false;
+  private activeConfigKey: string | null = null;
+  private initPromise: Promise<void> | null = null;
+  private authSubscription: { unsubscribe: () => void } | null = null;
   private authListeners: Array<(user: User | null) => void> = [];
 
   readonly configured = signal(false);
   readonly authReady = signal(false);
+  readonly configLoading = signal(false);
+  readonly configError = signal<string | null>(null);
   readonly user = signal<User | null>(null);
   readonly syncStatus = signal<CloudSyncStatus>('local');
   readonly lastSyncedAt = signal<string | null>(null);
 
   async refreshConfig(): Promise<boolean> {
-    this.initialized = false;
-    await this.initialize();
+    if (this.initPromise) {
+      await this.initPromise;
+    }
+    this.initPromise = this.runInitialize(true);
+    try {
+      await this.initPromise;
+    } finally {
+      this.initPromise = null;
+    }
     return this.configured();
   }
 
   async initialize(): Promise<void> {
-    if (this.initialized) return;
-    this.initialized = true;
-
-    let url = environment.supabaseUrl.trim();
-    let anonKey = environment.supabaseAnonKey.trim();
-
-    if (!url || !anonKey) {
-      try {
-        const res = await fetch('/api/public-config', { cache: 'no-store' });
-        if (res.ok) {
-          const cfg = (await res.json()) as PublicConfigResponse;
-          url = (cfg.supabaseUrl || '').trim();
-          anonKey = (cfg.supabaseAnonKey || '').trim();
-        }
-      } catch {
-        // Static deployment without backend /api/public-config — stay in Local Mode cleanly
-      }
+    if (this.initPromise) {
+      return this.initPromise;
     }
-
-    if (!url || !anonKey) {
-      this.configured.set(false);
-      this.authReady.set(true);
-      this.syncStatus.set('local');
+    if (this.client && this.configured()) {
       return;
     }
+    this.initPromise = this.runInitialize(false);
+    try {
+      await this.initPromise;
+    } finally {
+      this.initPromise = null;
+    }
+  }
 
-    this.client = createClient(url, anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    });
-
-    this.configured.set(true);
+  private async runInitialize(forceRefresh: boolean): Promise<void> {
+    this.configLoading.set(true);
+    this.configError.set(null);
 
     try {
-      const { data } = await this.client.auth.getSession();
-      const initialUser = data.session?.user ?? null;
-      this.user.set(initialUser);
-      this.syncStatus.set(initialUser ? 'synced' : 'local');
-      this.notifyListeners(initialUser);
-    } catch {
-      this.user.set(null);
-      this.syncStatus.set('local');
-    } finally {
-      this.authReady.set(true);
-    }
+      let url = environment.supabaseUrl.trim();
+      let anonKey = environment.supabaseAnonKey.trim();
 
-    this.client.auth.onAuthStateChange((_event, session) => {
-      const nextUser = session?.user ?? null;
-      this.user.set(nextUser);
-      this.syncStatus.set(nextUser ? 'synced' : 'local');
-      this.notifyListeners(nextUser);
-    });
+      if (!url || !anonKey) {
+        try {
+          const res = await fetch('/api/public-config', {
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+          });
+
+          if (!res.ok) {
+            this.configError.set(
+              `Unable to load Supabase config from /api/public-config (HTTP ${res.status}).`,
+            );
+            this.resetToLocalMode();
+            return;
+          }
+
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (!contentType.includes('application/json')) {
+            this.configError.set(
+              `Invalid /api/public-config response type (${contentType || 'unknown'}). Expected application/json.`,
+            );
+            this.resetToLocalMode();
+            return;
+          }
+
+          const cfg = (await res.json()) as PublicConfigResponse | null;
+          if (!cfg || typeof cfg !== 'object') {
+            this.configError.set('Malformed JSON payload returned by /api/public-config.');
+            this.resetToLocalMode();
+            return;
+          }
+
+          if (cfg.configured === true) {
+            url = (cfg.supabaseUrl || '').trim();
+            anonKey = (cfg.supabaseAnonKey || '').trim();
+          } else {
+            this.resetToLocalMode();
+            return;
+          }
+        } catch {
+          this.configError.set('Failed to fetch runtime Supabase configuration from /api/public-config.');
+          this.resetToLocalMode();
+          return;
+        }
+      }
+
+      if (!this.isValidHttpUrl(url) || !anonKey) {
+        if (url || anonKey) {
+          this.configError.set('Supabase configuration contains an invalid URL or missing anon key.');
+        }
+        this.resetToLocalMode();
+        return;
+      }
+
+      const configKey = `${url}::${anonKey}`;
+      if (this.client && this.activeConfigKey === configKey) {
+        this.configured.set(true);
+        if (!forceRefresh || this.authReady()) {
+          this.authReady.set(true);
+          return;
+        }
+      }
+
+      this.authSubscription?.unsubscribe();
+      this.authSubscription = null;
+
+      this.client = createClient(url, anonKey, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+        },
+      });
+      this.activeConfigKey = configKey;
+      this.configured.set(true);
+
+      try {
+        const { data } = await this.client.auth.getSession();
+        const initialUser = data.session?.user ?? null;
+        this.user.set(initialUser);
+        this.syncStatus.set(initialUser ? 'synced' : 'local');
+        this.notifyListeners(initialUser);
+      } catch {
+        this.user.set(null);
+        this.syncStatus.set('local');
+      } finally {
+        this.authReady.set(true);
+      }
+
+      const { data: authListenerData } = this.client.auth.onAuthStateChange((_event, session) => {
+        const nextUser = session?.user ?? null;
+        this.user.set(nextUser);
+        this.syncStatus.set(nextUser ? 'synced' : 'local');
+        this.notifyListeners(nextUser);
+      });
+      this.authSubscription = authListenerData.subscription;
+    } finally {
+      this.configLoading.set(false);
+    }
+  }
+
+  private resetToLocalMode(): void {
+    this.authSubscription?.unsubscribe();
+    this.authSubscription = null;
+    this.client = null;
+    this.activeConfigKey = null;
+    this.configured.set(false);
+    this.user.set(null);
+    this.authReady.set(true);
+    this.syncStatus.set('local');
+  }
+
+  private isValidHttpUrl(value: string): boolean {
+    if (!value) return false;
+    try {
+      const parsed = new URL(value);
+      return (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        Boolean(parsed.hostname)
+      );
+    } catch {
+      return false;
+    }
   }
 
   onAuthChange(cb: (user: User | null) => void): () => void {

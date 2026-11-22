@@ -166,6 +166,11 @@ create trigger on_auth_user_created
             <h2>1. Connection &amp; Account Sync</h2>
 
             @if (!store.supabase.configured()) {
+              @if (store.supabase.configError(); as cfgErr) {
+                <div class="auth-error" role="alert">
+                  <strong>Runtime Config Error:</strong> {{ cfgErr }}
+                </div>
+              }
               <div class="auth-notice" dir="auto">
                 <strong>الربط مع Supabase لسه متفعلش على السيرفر</strong>
                 <p>
@@ -361,8 +366,11 @@ export class SupabasePageComponent {
     this.checking.set(true);
     try {
       const ok = await this.store.supabase.refreshConfig();
+      const cfgErr = this.store.supabase.configError();
       if (ok) {
         this.store.showToast('Supabase connected via server config!', 'success');
+      } else if (cfgErr) {
+        this.store.showToast(cfgErr, 'error');
       } else {
         this.store.showToast(
           'SUPABASE_URL / SUPABASE_ANON_KEY are not set in server environment yet.',
