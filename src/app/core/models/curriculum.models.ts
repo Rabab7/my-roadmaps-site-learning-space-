@@ -82,13 +82,15 @@ export interface LevelItem {
 }
 
 export interface SubjectItem {
-  id: SubjectId;
+  id: string;
   name: string;
   shortName: string;
   icon: string;
   accentColor: string;
   description: string;
   levels: LevelItem[];
+  isCustom?: boolean;
+  roadmapUrl?: string;
 }
 
 export interface MilestoneItem {
@@ -123,12 +125,32 @@ export interface CustomResource {
   description: string;
 }
 
+export interface CustomRoadmapOwner {
+  kind: 'customTrack' | 'trackCustom';
+  ownerId: string;
+  levelId: string;
+}
+
+export interface CustomTrackRoadmap {
+  title: string;
+  description: string;
+  roadmapUrl: string;
+  levels: LevelItem[];
+}
+
+export interface DashboardCustomTrack extends SubjectItem {
+  roadmapUrl: string;
+  isCustom: true;
+}
+
 export interface LearningTrackerState {
   lessons: Record<string, boolean>;
   resources: Record<string, boolean>;
   exercises: Record<string, boolean>;
   checklists: Record<string, boolean>;
   customResources: Record<string, CustomResource[]>;
+  customRoadmaps: Partial<Record<SubjectId, CustomTrackRoadmap>>;
+  customTracks: DashboardCustomTrack[];
   theme: ThemeMode;
 }
 

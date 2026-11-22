@@ -167,12 +167,12 @@ create trigger on_auth_user_created
 
             @if (!store.supabase.configured()) {
               <div class="auth-notice" dir="auto">
-                <strong>الربط مع Supabase لسه متفعلش</strong>
+                <strong>الربط مع Supabase لسه متفعلش على السيرفر</strong>
                 <p>
                   المشروع شغال حالياً بكفاءة على التخزين المحلي (<code>learningTracker_v2</code>) مع تصدير واستيراد JSON بدون أي تأثير على المستخدمين.
                 </p>
                 <p>
-                  لربط المشروع بـ Supabase بأمان، أضف المتغيرات التالية في إعدادات الـ Secrets / البيئة على السيرفر ثم أعد تشغيل أو نشر التطبيق:
+                  لأسباب أمنية، لا يتم حفظ مفاتيح أو إعدادات السيرفر داخل المتصفح — السيرفر بيقرأ متغيرين البيئة <code>SUPABASE_URL</code> و <code>SUPABASE_ANON_KEY</code> تلقائياً من السيرفر عبر <code>/api/public-config</code>.
                 </p>
               </div>
 
@@ -187,13 +187,37 @@ create trigger on_auth_user_created
               </div>
 
               <div class="supabase-steps" dir="auto">
-                <h3>خطوات الربط السريع:</h3>
+                <h3>الخطوات المطلوبة بعد تشغيل كود الـ SQL:</h3>
                 <ol>
-                  <li>افتح مشروعك على <strong>Supabase Dashboard</strong> ثم ادخل على <strong>Project Settings → API</strong>.</li>
-                  <li>انسخ <strong>Project URL</strong> وحطه في <code>SUPABASE_URL</code>، وانسخ <strong>anon / publishable key</strong> وحطه في <code>SUPABASE_ANON_KEY</code> داخل إعدادات البيئة (Secrets / <code>.env</code>).</li>
-                  <li>انسخ كود الـ SQL المجاور وشغله مرة واحدة في <strong>SQL Editor</strong> داخل Supabase لإنشاء الجداول و الـ Row Level Security.</li>
-                  <li>بعدها ارجع للصفحة دي هتلاقي تسجيل الدخول والمزامنة اتفعلوا تلقائياً.</li>
+                  <li>
+                    من لوحة <strong>Supabase Dashboard</strong> ادخل على <strong>Project Settings → API</strong> (أو <strong>Data API</strong> و <strong>API Keys</strong>).
+                  </li>
+                  <li>
+                    انسخ <strong>Project URL</strong> وحطه في <code>SUPABASE_URL</code>، وانسخ مفتاح <strong>anon / publishable</strong> (ممنوع استخدام <code>service_role</code>) وحطه في <code>SUPABASE_ANON_KEY</code>.
+                  </li>
+                  <li>
+                    <strong>أين تضع المتغيرين؟</strong>
+                    لو مشغّل المشروع محلياً: أنشئ ملف <code>.env</code> في جذر المشروع (بجانب <code>.env.example</code>) وضع فيه السطرين ثم أعد تشغيل السيرفر.
+                    أما على الاستضافة (Cloud Run / Vercel / Railway / Render): أضفهم في <strong>Environment Variables / Secrets</strong> ثم أعد النشر.
+                  </li>
+                  <li>
+                    من <strong>Supabase → Authentication → URL Configuration</strong> أضف رابط موقعك في <strong>Site URL</strong> و <strong>Redirect URLs</strong>.
+                  </li>
+                  <li>
+                    بعد حفظهم وإعادة تشغيل السيرفر، اضغط الزر بالأسفل لإعادة الفحص — هتظهرلك شاشة تسجيل الدخول والمزامنة تلقائياً هنا.
+                  </li>
                 </ol>
+              </div>
+
+              <div class="custom-roadmap-form-actions">
+                <button
+                  type="button"
+                  class="primary-btn"
+                  [disabled]="checking()"
+                  (click)="checkConnection()"
+                >
+                  {{ checking() ? 'Checking Server Config...' : 'Re-check Server Connection' }}
+                </button>
               </div>
             } @else if (store.supabase.user(); as user) {
               <div class="auth-account-card">
@@ -317,6 +341,7 @@ export class SupabasePageComponent {
 
   readonly mode = signal<'signin' | 'signup'>('signin');
   readonly submitting = signal(false);
+  readonly checking = signal(false);
   readonly errorMsg = signal('');
   readonly infoMsg = signal('');
 
@@ -331,6 +356,23 @@ export class SupabasePageComponent {
       validators: [Validators.required, Validators.minLength(6)],
     }),
   });
+
+  async checkConnection(): Promise<void> {
+    this.checking.set(true);
+    try {
+      const ok = await this.store.supabase.refreshConfig();
+      if (ok) {
+        this.store.showToast('Supabase connected via server config!', 'success');
+      } else {
+        this.store.showToast(
+          'SUPABASE_URL / SUPABASE_ANON_KEY are not set in server environment yet.',
+          'error',
+        );
+      }
+    } finally {
+      this.checking.set(false);
+    }
+  }
 
   async copyEnvTemplate(): Promise<void> {
     await this.copyText(this.envTemplate, 'Environment variable template copied.');

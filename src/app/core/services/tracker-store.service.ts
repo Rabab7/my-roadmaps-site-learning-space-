@@ -9,13 +9,19 @@ import {
 import type {
   ConfirmDialogState,
   CustomResource,
+  CustomRoadmapOwner,
+  CustomTrackRoadmap,
+  DashboardCustomTrack,
+  ExerciseItem,
   LearningTrackerState,
+  LessonDifficulty,
   LessonItem,
   LessonStatus,
   LevelItem,
   MilestoneItem,
   MilestoneStatusInfo,
   ResourceCategory,
+  ResourceItem,
   ResourceLanguage,
   SubjectId,
   SubjectItem,
@@ -47,7 +53,7 @@ export class TrackerStoreService {
   readonly hadCorruptedData = signal(false);
 
   // Navigation & UI State
-  readonly activeView = signal<'dashboard' | SubjectId>('dashboard');
+  readonly activeView = signal<'dashboard' | string>('dashboard');
   readonly focusLessonId = signal<string | null>(null);
   readonly mobileMenuOpen = signal(false);
 
@@ -119,7 +125,11 @@ export class TrackerStoreService {
   readonly activeSubject = computed<SubjectItem | null>(() => {
     const view = this.activeView();
     if (view === 'dashboard') return null;
-    return this.subjects.find((s) => s.id === view) ?? null;
+    return (
+      this.subjects.find((s) => s.id === view) ??
+      this.state().customTracks.find((t) => t.id === view) ??
+      null
+    );
   });
 
   readonly nextRecommendedLesson = computed<{
@@ -204,6 +214,8 @@ export class TrackerStoreService {
       exercises: { ...local.exercises, ...cloud.exercises },
       checklists: { ...local.checklists, ...cloud.checklists },
       customResources: mergedCustom,
+      customRoadmaps: local.customRoadmaps,
+      customTracks: local.customTracks,
       theme: cloudCount > 0 ? cloud.theme : local.theme,
     });
 
@@ -299,7 +311,7 @@ export class TrackerStoreService {
     this.scrollToTop();
   }
 
-  navigateToSubject(subjectId: SubjectId, lessonId: string | null = null): void {
+  navigateToSubject(subjectId: string, lessonId: string | null = null): void {
     this.activeView.set(subjectId);
     this.focusLessonId.set(lessonId);
     this.mobileMenuOpen.set(false);
@@ -568,6 +580,687 @@ export class TrackerStoreService {
   }
 
   // ============================================
+  // PER-TRACK & DASHBOARD CUSTOM ROADMAPS
+  // ============================================
+
+  getCustomRoadmap(subjectId: SubjectId): CustomTrackRoadmap {
+    return (
+      this.state().customRoadmaps[subjectId] || {
+        title: '',
+        description: '',
+        roadmapUrl: '',
+        levels: [],
+      }
+    );
+  }
+
+  saveCustomRoadmapMeta(
+    subjectId: SubjectId,
+    payload: { title: string; description: string; roadmapUrl: string },
+  ): boolean {
+    const title = payload.title.trim();
+    const description = payload.description.trim();
+    const roadmapUrl = payload.roadmapUrl.trim();
+
+    if (roadmapUrl && !this.isValidHttpUrl(roadmapUrl)) {
+      this.showToast('Please enter a valid URL starting with http:// or https://', 'error');
+      return false;
+    }
+
+    this.updateState((s) => {
+      const current = s.customRoadmaps[subjectId] || {
+        title: '',
+        description: '',
+        roadmapUrl: '',
+        levels: [],
+      };
+      return {
+        ...s,
+        customRoadmaps: {
+          ...s.customRoadmaps,
+          [subjectId]: {
+            ...current,
+            title,
+            description,
+            roadmapUrl,
+          },
+        },
+      };
+    });
+
+    this.showToast('Custom roadmap details saved.', 'success');
+    return true;
+  }
+
+  async clearCustomRoadmap(subjectId: SubjectId): Promise<void> {
+    const ok = await this.askConfirm(
+      'Reset Custom Roadmap',
+      'Clear your custom roadmap title, link, and all custom levels/lessons for this track?',
+      'Clear Roadmap',
+    );
+    if (!ok) return;
+
+    this.updateState((s) => {
+      const nextRoadmaps = { ...s.customRoadmaps };
+      delete nextRoadmaps[subjectId];
+      return {
+        ...s,
+        customRoadmaps: nextRoadmaps,
+      };
+    });
+
+    this.showToast('Custom roadmap cleared for this track.');
+  }
+
+  addCustomTrack(payload: {
+    name: string;
+    description: string;
+    roadmapUrl: string;
+    accentColor: string;
+  }): string | null {
+    const name = payload.name.trim();
+    const description = payload.description.trim();
+    const roadmapUrl = payload.roadmapUrl.trim();
+
+    if (!name) {
+      this.showToast('Please enter a name for your custom roadmap.', 'error');
+      return null;
+    }
+    if (roadmapUrl && !this.isValidHttpUrl(roadmapUrl)) {
+      this.showToast('Please enter a valid URL starting with http:// or https://', 'error');
+      return null;
+    }
+
+    const icon = this.buildMonogram(name);
+    const track: DashboardCustomTrack = {
+      id: `ctrack-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      shortName: name.length > 18 ? `${name.slice(0, 16)}…` : name,
+      icon,
+      accentColor: payload.accentColor || '#2563eb',
+      description: description || `Custom learning roadmap for ${name}.`,
+      roadmapUrl,
+      levels: [],
+      isCustom: true,
+    };
+
+    this.updateState((s) => ({
+      ...s,
+      customTracks: [...s.customTracks, track],
+    }));
+
+    this.showToast(`Custom roadmap "${name}" created!`, 'success');
+    return track.id;
+  }
+
+  updateCustomTrack(
+    trackId: string,
+    payload: {
+      name: string;
+      description: string;
+      roadmapUrl: string;
+      accentColor: string;
+    },
+  ): boolean {
+    const name = payload.name.trim();
+    const roadmapUrl = payload.roadmapUrl.trim();
+    if (!name) {
+      this.showToast('Roadmap name cannot be empty.', 'error');
+      return false;
+    }
+    if (roadmapUrl && !this.isValidHttpUrl(roadmapUrl)) {
+      this.showToast('Please enter a valid URL starting with http:// or https://', 'error');
+      return false;
+    }
+
+    const icon = this.buildMonogram(name);
+    this.updateState((s) => ({
+      ...s,
+      customTracks: s.customTracks.map((t) =>
+        t.id === trackId
+          ? {
+              ...t,
+              name,
+              shortName: name.length > 18 ? `${name.slice(0, 16)}…` : name,
+              icon,
+              description: payload.description.trim() || `Custom learning roadmap for ${name}.`,
+              roadmapUrl,
+              accentColor: payload.accentColor || t.accentColor,
+            }
+          : t,
+      ),
+    }));
+
+    this.showToast('Custom roadmap updated.', 'success');
+    return true;
+  }
+
+  async deleteCustomTrack(trackId: string): Promise<void> {
+    const ok = await this.askConfirm(
+      'Delete Custom Roadmap',
+      'Delete this custom roadmap and all its levels and lessons?',
+      'Delete Roadmap',
+    );
+    if (!ok) return;
+
+    this.updateState((s) => ({
+      ...s,
+      customTracks: s.customTracks.filter((t) => t.id !== trackId),
+    }));
+
+    if (this.activeView() === trackId) {
+      this.navigateToDashboard();
+    }
+
+    this.showToast('Custom roadmap removed.');
+  }
+
+  // Unified Levels & Lessons CRUD (works for both Dashboard custom tracks & per-track custom roadmaps)
+
+  addRoadmapLevel(
+    kind: 'customTrack' | 'trackCustom',
+    ownerId: string,
+    payload: { name: string; description: string },
+  ): boolean {
+    const name = payload.name.trim();
+    if (!name) {
+      this.showToast('Please enter a level name.', 'error');
+      return false;
+    }
+
+    const newLevel: LevelItem = {
+      id: `clvl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      description: payload.description.trim() || 'Custom level lessons and milestones',
+      lessons: [],
+    };
+
+    this.updateLevelsForOwner(kind, ownerId, (levels) => [...levels, newLevel]);
+    this.showToast(`Level "${name}" added.`, 'success');
+    return true;
+  }
+
+  updateRoadmapLevel(
+    kind: 'customTrack' | 'trackCustom',
+    ownerId: string,
+    levelId: string,
+    payload: { name: string; description: string },
+  ): boolean {
+    const name = payload.name.trim();
+    if (!name) {
+      this.showToast('Level name cannot be empty.', 'error');
+      return false;
+    }
+
+    this.updateLevelsForOwner(kind, ownerId, (levels) =>
+      levels.map((lvl) =>
+        lvl.id === levelId
+          ? {
+              ...lvl,
+              name,
+              description: payload.description.trim() || lvl.description,
+            }
+          : lvl,
+      ),
+    );
+    this.showToast('Level updated.', 'success');
+    return true;
+  }
+
+  moveRoadmapLevel(
+    kind: 'customTrack' | 'trackCustom',
+    ownerId: string,
+    levelId: string,
+    direction: -1 | 1,
+  ): void {
+    this.updateLevelsForOwner(kind, ownerId, (levels) => {
+      const idx = levels.findIndex((l) => l.id === levelId);
+      const target = idx + direction;
+      if (idx === -1 || target < 0 || target >= levels.length) return levels;
+      const next = [...levels];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  }
+
+  async deleteRoadmapLevel(
+    kind: 'customTrack' | 'trackCustom',
+    ownerId: string,
+    levelId: string,
+  ): Promise<void> {
+    const ok = await this.askConfirm(
+      'Delete Level',
+      'Delete this level and all lessons inside it?',
+      'Delete Level',
+    );
+    if (!ok) return;
+
+    this.updateLevelsForOwner(kind, ownerId, (levels) => levels.filter((l) => l.id !== levelId));
+    this.showToast('Level removed.');
+  }
+
+  addRoadmapLesson(
+    owner: CustomRoadmapOwner,
+    payload: {
+      title: string;
+      description: string;
+      difficulty: LessonDifficulty;
+      studyTime: string;
+      outcomesText?: string;
+      checklistText?: string;
+    },
+  ): boolean {
+    const title = payload.title.trim();
+    if (!title) {
+      this.showToast('Please enter a lesson title.', 'error');
+      return false;
+    }
+
+    const parseLines = (raw?: string): string[] =>
+      String(raw || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+    const newLesson: LessonItem = {
+      id: `cles-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      description: payload.description.trim() || `Study notes and resources for ${title}.`,
+      difficulty: payload.difficulty || 'Beginner',
+      studyTime: payload.studyTime.trim() || '45 min',
+      keywords: [title],
+      learningOutcomes: parseLines(payload.outcomesText),
+      completionChecklist: parseLines(payload.checklistText),
+      mainResources: { ar: [], en: [] },
+      exercises: [],
+    };
+
+    this.updateLevelsForOwner(owner.kind, owner.ownerId, (levels) =>
+      levels.map((lvl) =>
+        lvl.id === owner.levelId ? { ...lvl, lessons: [...lvl.lessons, newLesson] } : lvl,
+      ),
+    );
+    this.showToast(`Lesson "${title}" added.`, 'success');
+    return true;
+  }
+
+  updateRoadmapLesson(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    payload: {
+      title: string;
+      description: string;
+      difficulty: LessonDifficulty;
+      studyTime: string;
+    },
+  ): boolean {
+    const title = payload.title.trim();
+    if (!title) {
+      this.showToast('Lesson title cannot be empty.', 'error');
+      return false;
+    }
+
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      title,
+      description: payload.description.trim() || les.description,
+      difficulty: payload.difficulty || les.difficulty,
+      studyTime: payload.studyTime.trim() || les.studyTime,
+    }));
+    this.showToast('Lesson updated.', 'success');
+    return true;
+  }
+
+  moveRoadmapLesson(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    direction: -1 | 1,
+  ): void {
+    this.updateLevelsForOwner(owner.kind, owner.ownerId, (levels) =>
+      levels.map((lvl) => {
+        if (lvl.id !== owner.levelId) return lvl;
+        const idx = lvl.lessons.findIndex((les) => les.id === lessonId);
+        const target = idx + direction;
+        if (idx === -1 || target < 0 || target >= lvl.lessons.length) return lvl;
+        const nextLessons = [...lvl.lessons];
+        const [moved] = nextLessons.splice(idx, 1);
+        nextLessons.splice(target, 0, moved);
+        return { ...lvl, lessons: nextLessons };
+      }),
+    );
+  }
+
+  async deleteRoadmapLesson(owner: CustomRoadmapOwner, lessonId: string): Promise<void> {
+    const ok = await this.askConfirm(
+      'Delete Lesson',
+      'Delete this lesson and its custom outcomes, resources, and exercises?',
+      'Delete Lesson',
+    );
+    if (!ok) return;
+
+    this.updateLevelsForOwner(owner.kind, owner.ownerId, (levels) =>
+      levels.map((lvl) =>
+        lvl.id === owner.levelId
+          ? { ...lvl, lessons: lvl.lessons.filter((les) => les.id !== lessonId) }
+          : lvl,
+      ),
+    );
+    this.showToast('Lesson removed.');
+  }
+
+  addLessonOutcome(owner: CustomRoadmapOwner, lessonId: string, text: string): boolean {
+    const clean = text.trim();
+    if (!clean) {
+      this.showToast('Please enter a learning outcome.', 'error');
+      return false;
+    }
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      learningOutcomes: [...les.learningOutcomes, clean],
+    }));
+    this.showToast('Learning outcome added.', 'success');
+    return true;
+  }
+
+  removeLessonOutcome(owner: CustomRoadmapOwner, lessonId: string, index: number): void {
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      learningOutcomes: les.learningOutcomes.filter((_, i) => i !== index),
+    }));
+  }
+
+  addLessonChecklistItem(owner: CustomRoadmapOwner, lessonId: string, text: string): boolean {
+    const clean = text.trim();
+    if (!clean) {
+      this.showToast('Please enter a checklist item.', 'error');
+      return false;
+    }
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      completionChecklist: [...les.completionChecklist, clean],
+    }));
+    this.showToast('Checklist skill added.', 'success');
+    return true;
+  }
+
+  removeLessonChecklistItem(owner: CustomRoadmapOwner, lessonId: string, index: number): void {
+    this.updateState((s) => {
+      const nextChecklists = { ...s.checklists };
+      // Re-index existing check keys for this lesson cleanly
+      const prefix = `${lessonId}-check-`;
+      const prevKeys = Object.keys(nextChecklists).filter((k) => k.startsWith(prefix));
+      const oldValues: Record<number, boolean> = {};
+      prevKeys.forEach((k) => {
+        const idxNum = Number(k.slice(prefix.length));
+        if (!Number.isNaN(idxNum)) {
+          oldValues[idxNum] = Boolean(nextChecklists[k]);
+        }
+        delete nextChecklists[k];
+      });
+      Object.entries(oldValues).forEach(([idxStr, val]) => {
+        const i = Number(idxStr);
+        if (i < index) nextChecklists[`${prefix}${i}`] = val;
+        else if (i > index) nextChecklists[`${prefix}${i - 1}`] = val;
+      });
+
+      const nextState = { ...s, checklists: nextChecklists };
+      return this.applyLessonUpdate(nextState, owner, lessonId, (les) => ({
+        ...les,
+        completionChecklist: les.completionChecklist.filter((_, i) => i !== index),
+      }));
+    });
+  }
+
+  addLessonMainResource(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    payload: {
+      title: string;
+      author: string;
+      language: ResourceLanguage;
+      type: ResourceCategory;
+      format: string;
+      duration: string;
+      url: string;
+      why: string;
+    },
+  ): boolean {
+    const title = payload.title.trim();
+    const url = payload.url.trim();
+    if (!title) {
+      this.showToast('Please enter a resource title.', 'error');
+      return false;
+    }
+    if (!this.isValidHttpUrl(url)) {
+      this.showToast('Please enter a valid URL starting with http:// or https://', 'error');
+      return false;
+    }
+
+    const res: ResourceItem = {
+      id: `cres-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      author: payload.author.trim() || 'Curated Resource',
+      language: payload.language,
+      type: payload.type,
+      format: payload.format.trim() || payload.type,
+      duration: payload.duration.trim() || undefined,
+      url,
+      why: payload.why.trim() || 'Added to main recommended resources.',
+      cta: 'Open Resource',
+    };
+
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      mainResources: {
+        ar: payload.language === 'Arabic' ? [...les.mainResources.ar, res] : les.mainResources.ar,
+        en: payload.language === 'English' ? [...les.mainResources.en, res] : les.mainResources.en,
+      },
+    }));
+
+    this.showToast('Main resource added.', 'success');
+    return true;
+  }
+
+  async removeLessonMainResource(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    language: ResourceLanguage,
+    resourceId: string,
+  ): Promise<void> {
+    const ok = await this.askConfirm(
+      'Remove Resource',
+      'Remove this resource from Main Recommended Resources?',
+      'Remove',
+    );
+    if (!ok) return;
+
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      mainResources: {
+        ar:
+          language === 'Arabic'
+            ? les.mainResources.ar.filter((r) => r.id !== resourceId)
+            : les.mainResources.ar,
+        en:
+          language === 'English'
+            ? les.mainResources.en.filter((r) => r.id !== resourceId)
+            : les.mainResources.en,
+      },
+    }));
+    this.showToast('Resource removed.');
+  }
+
+  addLessonExercise(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    payload: {
+      title: string;
+      description: string;
+      level: 'Easy' | 'Medium' | 'Hard';
+      topic: string;
+      url: string;
+    },
+  ): boolean {
+    const title = payload.title.trim();
+    const url = payload.url.trim();
+    if (!title) {
+      this.showToast('Please enter an exercise title.', 'error');
+      return false;
+    }
+    if (url && !this.isValidHttpUrl(url)) {
+      this.showToast('Please enter a valid URL starting with http:// or https://', 'error');
+      return false;
+    }
+
+    const item: ExerciseItem = {
+      title,
+      description: payload.description.trim() || `Practice challenge for ${title}.`,
+      level: payload.level || 'Easy',
+      topic: payload.topic.trim() || 'Practice',
+      url,
+    };
+
+    this.mutateCustomLesson(owner, lessonId, (les) => ({
+      ...les,
+      exercises: [...les.exercises, item],
+    }));
+
+    this.showToast('Practice exercise added.', 'success');
+    return true;
+  }
+
+  async removeLessonExercise(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    index: number,
+  ): Promise<void> {
+    const ok = await this.askConfirm(
+      'Remove Exercise',
+      'Remove this practice exercise from the lesson?',
+      'Remove',
+    );
+    if (!ok) return;
+
+    this.updateState((s) => {
+      const nextExercises = { ...s.exercises };
+      const prefix = `${lessonId}-exercise-`;
+      const prevKeys = Object.keys(nextExercises).filter((k) => k.startsWith(prefix));
+      const oldValues: Record<number, boolean> = {};
+      prevKeys.forEach((k) => {
+        const idxNum = Number(k.slice(prefix.length));
+        if (!Number.isNaN(idxNum)) {
+          oldValues[idxNum] = Boolean(nextExercises[k]);
+        }
+        delete nextExercises[k];
+      });
+      Object.entries(oldValues).forEach(([idxStr, val]) => {
+        const i = Number(idxStr);
+        if (i < index) nextExercises[`${prefix}${i}`] = val;
+        else if (i > index) nextExercises[`${prefix}${i - 1}`] = val;
+      });
+
+      const nextState = { ...s, exercises: nextExercises };
+      return this.applyLessonUpdate(nextState, owner, lessonId, (les) => ({
+        ...les,
+        exercises: les.exercises.filter((_, i) => i !== index),
+      }));
+    });
+    this.showToast('Exercise removed.');
+  }
+
+  private updateLevelsForOwner(
+    kind: 'customTrack' | 'trackCustom',
+    ownerId: string,
+    updater: (levels: LevelItem[]) => LevelItem[],
+  ): void {
+    this.updateState((s) => {
+      if (kind === 'customTrack') {
+        return {
+          ...s,
+          customTracks: s.customTracks.map((t) =>
+            t.id === ownerId ? { ...t, levels: updater(t.levels) } : t,
+          ),
+        };
+      }
+      const subId = ownerId as SubjectId;
+      const current = s.customRoadmaps[subId] || {
+        title: '',
+        description: '',
+        roadmapUrl: '',
+        levels: [],
+      };
+      return {
+        ...s,
+        customRoadmaps: {
+          ...s.customRoadmaps,
+          [subId]: {
+            ...current,
+            levels: updater(current.levels),
+          },
+        },
+      };
+    });
+  }
+
+  private mutateCustomLesson(
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    updater: (lesson: LessonItem) => LessonItem,
+  ): void {
+    this.updateState((s) => this.applyLessonUpdate(s, owner, lessonId, updater));
+  }
+
+  private applyLessonUpdate(
+    s: LearningTrackerState,
+    owner: CustomRoadmapOwner,
+    lessonId: string,
+    updater: (lesson: LessonItem) => LessonItem,
+  ): LearningTrackerState {
+    const mapLevels = (levels: LevelItem[]): LevelItem[] =>
+      levels.map((lvl) =>
+        lvl.id === owner.levelId
+          ? {
+              ...lvl,
+              lessons: lvl.lessons.map((les) => (les.id === lessonId ? updater(les) : les)),
+            }
+          : lvl,
+      );
+
+    if (owner.kind === 'customTrack') {
+      return {
+        ...s,
+        customTracks: s.customTracks.map((t) =>
+          t.id === owner.ownerId ? { ...t, levels: mapLevels(t.levels) } : t,
+        ),
+      };
+    }
+
+    const subId = owner.ownerId as SubjectId;
+    const current = s.customRoadmaps[subId];
+    if (!current) return s;
+    return {
+      ...s,
+      customRoadmaps: {
+        ...s.customRoadmaps,
+        [subId]: {
+          ...current,
+          levels: mapLevels(current.levels),
+        },
+      },
+    };
+  }
+
+  private buildMonogram(name: string): string {
+    const cleaned = name.trim().replace(/[^a-zA-Z0-9\u0600-\u06FF ]+/g, '');
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return (words[0]?.slice(0, 2) || 'CR').toUpperCase();
+  }
+
+  // ============================================
   // EXPORT, IMPORT & SAFE STORAGE MIGRATION
   // ============================================
 
@@ -589,8 +1282,18 @@ export class TrackerStoreService {
         throw new Error('File root must be a JSON object.');
       }
 
-      const expectedMaps = ['lessons', 'resources', 'exercises', 'customResources', 'checklists'];
-      const hasKnownField = expectedMaps.some((k) => k in imported) || 'theme' in imported;
+      const expectedMaps = [
+        'lessons',
+        'resources',
+        'exercises',
+        'customResources',
+        'customRoadmaps',
+        'checklists',
+      ];
+      const hasKnownField =
+        expectedMaps.some((k) => k in imported) ||
+        'customTracks' in imported ||
+        'theme' in imported;
       if (!hasKnownField) {
         throw new Error('Missing recognized Learning Tracker fields.');
       }
@@ -600,6 +1303,9 @@ export class TrackerStoreService {
         if (val !== undefined && (!val || typeof val !== 'object' || Array.isArray(val))) {
           throw new Error(`Invalid format in "${key}".`);
         }
+      }
+      if (imported['customTracks'] !== undefined && !Array.isArray(imported['customTracks'])) {
+        throw new Error('Invalid format in "customTracks".');
       }
 
       const confirmed = await this.askConfirm(
@@ -693,6 +1399,8 @@ export class TrackerStoreService {
       exercises: {},
       checklists: {},
       customResources: {},
+      customRoadmaps: {},
+      customTracks: [],
       theme: 'light',
     };
   }
@@ -754,7 +1462,276 @@ export class TrackerStoreService {
       });
     }
 
+    const validSubjects: SubjectId[] = ['js', 'ts', 'ds', 'alg', 'ps'];
+    if (raw.customRoadmaps && typeof raw.customRoadmaps === 'object' && !Array.isArray(raw.customRoadmaps)) {
+      validSubjects.forEach((subjectId) => {
+        const rawMap = (raw.customRoadmaps as Record<string, unknown>)[subjectId];
+        const normalized = this.normalizeCustomTrackRoadmap(rawMap);
+        if (normalized) {
+          base.customRoadmaps[subjectId] = normalized;
+        }
+      });
+    }
+
+    if (Array.isArray(raw.customTracks)) {
+      base.customTracks = raw.customTracks
+        .map((t) => this.normalizeDashboardCustomTrack(t))
+        .filter((t): t is DashboardCustomTrack => Boolean(t));
+    }
+
     return base;
+  }
+
+  private normalizeCustomTrackRoadmap(raw: unknown): CustomTrackRoadmap | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    const title = String(obj['title'] || '').trim();
+    const description = String(obj['description'] || '').trim();
+    const rawUrl = String(obj['roadmapUrl'] || '').trim();
+    const roadmapUrl = rawUrl && this.isValidHttpUrl(rawUrl) ? rawUrl : '';
+
+    let levels = this.normalizeLevelsArray(obj['levels']);
+
+    // Backward-compatible migration if `steps` from flat-step schema exist
+    if (!levels.length && Array.isArray(obj['steps']) && obj['steps'].length) {
+      const migratedLessons = this.migrateStepsToLessons(obj['steps']);
+      if (migratedLessons.length) {
+        levels = [
+          {
+            id: 'clvl-migrated-1',
+            name: 'Level 1 — Custom Roadmap',
+            description: 'Migrated from your saved custom roadmap steps',
+            lessons: migratedLessons,
+          },
+        ];
+      }
+    }
+
+    if (!title && !description && !roadmapUrl && !levels.length) {
+      return null;
+    }
+
+    return { title, description, roadmapUrl, levels };
+  }
+
+  private normalizeDashboardCustomTrack(raw: unknown): DashboardCustomTrack | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    const name = String(obj['name'] || '').trim();
+    if (!name) return null;
+    const rawUrl = String(obj['roadmapUrl'] || '').trim();
+    const roadmapUrl = rawUrl && this.isValidHttpUrl(rawUrl) ? rawUrl : '';
+
+    let levels = this.normalizeLevelsArray(obj['levels']);
+    if (!levels.length && Array.isArray(obj['steps']) && obj['steps'].length) {
+      const migratedLessons = this.migrateStepsToLessons(obj['steps']);
+      if (migratedLessons.length) {
+        levels = [
+          {
+            id: `clvl-${Date.now()}-m1`,
+            name: 'Level 1 — Core Path',
+            description: 'Migrated from your saved track steps',
+            lessons: migratedLessons,
+          },
+        ];
+      }
+    }
+
+    return {
+      id: String(obj['id'] || `ctrack-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+      name,
+      shortName: String(obj['shortName'] || (name.length > 18 ? `${name.slice(0, 16)}…` : name)),
+      icon: String(obj['icon'] || this.buildMonogram(name)),
+      accentColor: String(obj['accentColor'] || '#2563eb').trim(),
+      description: String(obj['description'] || `Custom learning roadmap for ${name}.`).trim(),
+      roadmapUrl,
+      levels,
+      isCustom: true,
+    };
+  }
+
+  private normalizeLevelsArray(rawLevels: unknown): LevelItem[] {
+    if (!Array.isArray(rawLevels)) return [];
+    return rawLevels
+      .map((rawLvl) => {
+        if (!rawLvl || typeof rawLvl !== 'object') return null;
+        const lvlObj = rawLvl as Record<string, unknown>;
+        const name = String(lvlObj['name'] || '').trim();
+        if (!name) return null;
+
+        const rawLessons = Array.isArray(lvlObj['lessons'])
+          ? lvlObj['lessons']
+          : Array.isArray(lvlObj['topics'])
+            ? lvlObj['topics']
+            : [];
+
+        const lessons = rawLessons
+          .map((rawLes) => this.normalizeLessonItem(rawLes))
+          .filter((l): l is LessonItem => Boolean(l));
+
+        return {
+          id: String(lvlObj['id'] || `clvl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+          name,
+          description: String(lvlObj['description'] || '').trim(),
+          lessons,
+        };
+      })
+      .filter((l): l is LevelItem => Boolean(l));
+  }
+
+  private normalizeLessonItem(raw: unknown): LessonItem | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const obj = raw as Record<string, unknown>;
+    const title = String(obj['title'] || '').trim();
+    if (!title) return null;
+
+    const difficulty: LessonDifficulty =
+      obj['difficulty'] === 'Intermediate' || obj['difficulty'] === 'Advanced'
+        ? obj['difficulty']
+        : 'Beginner';
+
+    const learningOutcomes = Array.isArray(obj['learningOutcomes'])
+      ? obj['learningOutcomes'].map((x) => String(x || '').trim()).filter(Boolean)
+      : Array.isArray(obj['outcomes'])
+        ? obj['outcomes'].map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+
+    const completionChecklist = Array.isArray(obj['completionChecklist'])
+      ? obj['completionChecklist'].map((x) => String(x || '').trim()).filter(Boolean)
+      : Array.isArray(obj['checklist'])
+        ? obj['checklist']
+            .map((x) =>
+              typeof x === 'string'
+                ? x.trim()
+                : x && typeof x === 'object'
+                  ? String((x as Record<string, unknown>)['text'] || '').trim()
+                  : '',
+            )
+            .filter(Boolean)
+        : [];
+
+    const normalizeResList = (arr: unknown, defaultLang: ResourceLanguage): ResourceItem[] => {
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .map((r) => {
+          if (!r || typeof r !== 'object') return null;
+          const rObj = r as Record<string, unknown>;
+          const rTitle = String(rObj['title'] || '').trim();
+          const rUrl = String(rObj['url'] || '').trim();
+          if (!rTitle || !this.isValidHttpUrl(rUrl)) return null;
+          const lang: ResourceLanguage =
+            rObj['language'] === 'Arabic' || rObj['language'] === 'English'
+              ? rObj['language']
+              : defaultLang;
+          const type: ResourceCategory = OTHER_CATEGORY_ORDER.includes(rObj['type'] as ResourceCategory)
+            ? (rObj['type'] as ResourceCategory)
+            : 'Articles & Tutorials';
+          return {
+            id: String(rObj['id'] || `cres-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+            title: rTitle,
+            author: String(rObj['author'] || 'Curated Resource').trim(),
+            language: lang,
+            type,
+            format: String(rObj['format'] || type).trim(),
+            duration: rObj['duration'] ? String(rObj['duration']).trim() : undefined,
+            url: rUrl,
+            why: String(rObj['why'] || rObj['notes'] || '').trim(),
+            cta: String(rObj['cta'] || 'Open Resource').trim(),
+          } as ResourceItem;
+        })
+        .filter((x): x is ResourceItem => Boolean(x));
+    };
+
+    const mainResObj =
+      obj['mainResources'] && typeof obj['mainResources'] === 'object'
+        ? (obj['mainResources'] as Record<string, unknown>)
+        : {};
+
+    let arMain = normalizeResList(mainResObj['ar'], 'Arabic');
+    let enMain = normalizeResList(mainResObj['en'], 'English');
+
+    // Support intermediate flat `resources` array if present
+    if (!arMain.length && !enMain.length && Array.isArray(obj['resources'])) {
+      const mixed = normalizeResList(obj['resources'], 'English');
+      arMain = mixed.filter((r) => r.language === 'Arabic');
+      enMain = mixed.filter((r) => r.language === 'English');
+    }
+
+    const exercises: ExerciseItem[] = Array.isArray(obj['exercises'])
+      ? obj['exercises']
+          .map((e) => {
+            if (!e || typeof e !== 'object') return null;
+            const eObj = e as Record<string, unknown>;
+            const eTitle = String(eObj['title'] || '').trim();
+            if (!eTitle) return null;
+            const rawExUrl = String(eObj['url'] || '').trim();
+            const level: ExerciseItem['level'] =
+              eObj['level'] === 'Medium' || eObj['level'] === 'Hard' ? eObj['level'] : 'Easy';
+            return {
+              title: eTitle,
+              description: String(eObj['description'] || '').trim(),
+              level,
+              topic: String(eObj['topic'] || 'Practice').trim(),
+              url: rawExUrl && this.isValidHttpUrl(rawExUrl) ? rawExUrl : '',
+            } as ExerciseItem;
+          })
+          .filter((x): x is ExerciseItem => Boolean(x))
+      : [];
+
+    return {
+      id: String(obj['id'] || `cles-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+      title,
+      description: String(obj['description'] || '').trim(),
+      difficulty,
+      studyTime: String(obj['studyTime'] || '45 min').trim(),
+      keywords: Array.isArray(obj['keywords'])
+        ? obj['keywords'].map((k) => String(k || '').trim()).filter(Boolean)
+        : [title],
+      learningOutcomes,
+      completionChecklist,
+      mainResources: { ar: arMain, en: enMain },
+      exercises,
+    };
+  }
+
+  private migrateStepsToLessons(rawSteps: unknown[]): LessonItem[] {
+    return rawSteps
+      .map((raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        const title = String(obj['title'] || '').trim();
+        if (!title) return null;
+        const rawUrl = String(obj['url'] || '').trim();
+        const url = rawUrl && this.isValidHttpUrl(rawUrl) ? rawUrl : '';
+        const mainEn: ResourceItem[] = url
+          ? [
+              {
+                id: `cres-mig-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                title: `${title} Resource`,
+                author: 'Personal Link',
+                language: 'English',
+                type: 'Articles & Tutorials',
+                format: 'Link',
+                url,
+                why: String(obj['notes'] || 'Migrated resource link.').trim(),
+                cta: 'Open Resource',
+              },
+            ]
+          : [];
+        return {
+          id: String(obj['id'] || `cles-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+          title,
+          description: String(obj['notes'] || obj['phase'] || '').trim() || `Custom lesson: ${title}`,
+          difficulty: 'Beginner' as LessonDifficulty,
+          studyTime: String(obj['phase'] || '45 min').trim() || '45 min',
+          keywords: [title],
+          learningOutcomes: [],
+          completionChecklist: [],
+          mainResources: { ar: [], en: mainEn },
+          exercises: [],
+        } as LessonItem;
+      })
+      .filter((x): x is LessonItem => Boolean(x));
   }
 
   private normalizeCustomResource(raw: unknown): CustomResource | null {

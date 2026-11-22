@@ -38,6 +38,12 @@ export class SupabaseService {
   readonly syncStatus = signal<CloudSyncStatus>('local');
   readonly lastSyncedAt = signal<string | null>(null);
 
+  async refreshConfig(): Promise<boolean> {
+    this.initialized = false;
+    await this.initialize();
+    return this.configured();
+  }
+
   async initialize(): Promise<void> {
     if (this.initialized) return;
     this.initialized = true;

@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import type { LessonItem, LevelItem, SubjectItem } from '../../core/models/curriculum.models';
+import type { LessonItem, LevelItem, SubjectId, SubjectItem } from '../../core/models/curriculum.models';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
+import { DashboardCustomTracksComponent } from '../dashboard-custom-tracks/dashboard-custom-tracks.component';
 import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.component';
 
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RoadmapTimelineComponent],
+  imports: [RoadmapTimelineComponent, DashboardCustomTracksComponent],
   template: `
     <section class="dashboard">
       <!-- Hero Command Grid -->
@@ -198,6 +199,9 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
             <div class="path-meta">
               {{ total }} lessons · {{ subject.levels.length }} levels
               @if (inProg) { · {{ inProg }} in progress }
+              @if (customStepsCount(subject.id); as customCount) {
+                · Custom roadmap: {{ customDoneCount(subject.id) }}/{{ customCount }}
+              }
             </div>
 
             <div>
@@ -212,6 +216,9 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
           </button>
         }
       </div>
+
+      <!-- Full Custom Track Roadmaps on Dashboard -->
+      <app-dashboard-custom-tracks />
 
       <!-- 4-Stage Consolidated Roadmap Timeline -->
       <section id="roadmapSection" class="roadmap-section">
@@ -248,7 +255,7 @@ export class DashboardComponent {
       lesson: LessonItem;
     }> = [];
 
-    this.store.subjects.forEach((subject) => {
+    [...this.store.subjects, ...this.store.state().customTracks].forEach((subject) => {
       subject.levels.forEach((level) => {
         level.lessons.forEach((item) => {
           const hay = [
@@ -273,6 +280,19 @@ export class DashboardComponent {
 
   subjectTotalLessons(subject: SubjectItem): number {
     return subject.levels.reduce((sum, l) => sum + l.lessons.length, 0);
+  }
+
+  customStepsCount(subjectId: string): number {
+    return this.store
+      .getCustomRoadmap(subjectId as SubjectId)
+      .levels.reduce((sum, lvl) => sum + lvl.lessons.length, 0);
+  }
+
+  customDoneCount(subjectId: string): number {
+    const map = this.store.state().lessons;
+    return this.store
+      .getCustomRoadmap(subjectId as SubjectId)
+      .levels.reduce((sum, lvl) => sum + lvl.lessons.filter((l) => Boolean(map[l.id])).length, 0);
   }
 
   scrollToRoadmap(): void {

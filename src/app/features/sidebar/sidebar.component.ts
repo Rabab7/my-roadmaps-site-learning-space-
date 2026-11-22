@@ -61,6 +61,33 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
         }
       </nav>
 
+      @if (store.state().customTracks.length) {
+        <p class="side-label side-label-sub">Custom Roadmaps</p>
+        <nav class="subject-nav" aria-label="Custom roadmaps">
+          @for (track of store.state().customTracks; track track.id) {
+            <button
+              type="button"
+              class="nav-item"
+              [class.active]="store.activeView() === track.id"
+              [attr.aria-current]="store.activeView() === track.id ? 'page' : null"
+              (click)="store.navigateToSubject(track.id)"
+            >
+              <span class="nav-item-main">
+                <span
+                  class="nav-icon nav-monogram tabular"
+                  [style.--track-color]="track.accentColor"
+                  aria-hidden="true"
+                >
+                  {{ track.icon }}
+                </span>
+                <span class="nav-item-name" dir="auto">{{ track.name }}</span>
+              </span>
+              <span class="nav-item-pct tabular">{{ store.getSubjectProgress(track) }}%</span>
+            </button>
+          }
+        </nav>
+      }
+
       <div class="sidebar-bottom">
         <p class="side-label">Workspace Tools</p>
         <button type="button" class="sidebar-action" (click)="store.toggleTheme()">

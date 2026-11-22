@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { OTHER_CATEGORY_ORDER, getOtherResourceSuggestions } from '../../core/data/curriculum.data';
 import type {
+  CustomRoadmapOwner,
+  LessonDifficulty,
   LessonItem,
   ResourceCategory,
   ResourceLanguage,
@@ -26,27 +28,115 @@ interface CategoryGroup {
       [attr.data-lesson-card]="lesson().id"
     >
       <div class="lesson-heading">
-        <input
-          class="lesson-check"
-          type="checkbox"
-          [checked]="isCompleted()"
-          [attr.aria-label]="'Mark ' + lesson().title + ' as completed'"
-          (change)="store.toggleLesson(lesson().id, $any($event.target).checked)"
-        />
+        @if (!editingLesson()) {
+          <input
+            class="lesson-check"
+            type="checkbox"
+            [checked]="isCompleted()"
+            [attr.aria-label]="'Mark ' + lesson().title + ' as completed'"
+            (change)="store.toggleLesson(lesson().id, $any($event.target).checked)"
+          />
+        }
 
         <div class="lesson-main">
-          <div class="lesson-title-line">
-            <h4>{{ lesson().title }}</h4>
-            <span class="lesson-meta-line">
-              {{ lesson().difficulty }} · <span class="tabular">{{ lesson().studyTime }}</span>
-            </span>
-          </div>
-          <p>{{ lesson().description }}</p>
+          @if (editingLesson() && customOwner(); as owner) {
+            <form
+              class="custom-inline-lesson-form"
+              [formGroup]="editLessonForm"
+              (ngSubmit)="saveLessonEdit(owner)"
+            >
+              <div class="custom-form-grid">
+                <input
+                  type="text"
+                  formControlName="title"
+                  placeholder="Lesson title *"
+                  aria-label="Edit lesson title"
+                />
+                <div class="custom-two-inline">
+                  <select formControlName="difficulty" aria-label="Edit lesson difficulty">
+                    <option value="Beginner">Beginner</option>
+                    <option value="Intermediate">Intermediate</option>
+                    <option value="Advanced">Advanced</option>
+                  </select>
+                  <input
+                    type="text"
+                    formControlName="studyTime"
+                    placeholder="Study time (e.g. 45 min)"
+                    aria-label="Edit study time"
+                  />
+                </div>
+                <input
+                  class="custom-form-full"
+                  type="text"
+                  formControlName="description"
+                  placeholder="Lesson description"
+                  aria-label="Edit lesson description"
+                />
+                <div class="custom-form-full custom-roadmap-form-actions">
+                  <button type="submit" class="primary-btn">Save Lesson</button>
+                  <button type="button" class="secondary-btn" (click)="editingLesson.set(false)">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </form>
+          } @else {
+            <div class="lesson-title-line">
+              <h4 dir="auto">{{ lesson().title }}</h4>
+              <span class="lesson-meta-line">
+                {{ lesson().difficulty }} · <span class="tabular">{{ lesson().studyTime }}</span>
+              </span>
+            </div>
+            <p dir="auto">{{ lesson().description }}</p>
 
-          @if (status() === 'completed') {
-            <div class="lesson-status-line is-done">✓ Lesson completed</div>
-          } @else if (status() === 'in-progress') {
-            <div class="lesson-status-line is-active">◐ In progress</div>
+            <div class="lesson-status-bar">
+              <div>
+                @if (status() === 'completed') {
+                  <div class="lesson-status-line is-done">✓ Lesson completed</div>
+                } @else if (status() === 'in-progress') {
+                  <div class="lesson-status-line is-active">◐ In progress</div>
+                }
+              </div>
+
+              @if (customOwner(); as owner) {
+                <div class="custom-step-controls">
+                  <button
+                    type="button"
+                    class="step-mini-btn"
+                    [disabled]="!canMoveUp()"
+                    (click)="store.moveRoadmapLesson(owner, lesson().id, -1)"
+                    aria-label="Move lesson up"
+                    title="Move lesson up"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    class="step-mini-btn"
+                    [disabled]="!canMoveDown()"
+                    (click)="store.moveRoadmapLesson(owner, lesson().id, 1)"
+                    aria-label="Move lesson down"
+                    title="Move lesson down"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    class="step-mini-btn"
+                    (click)="startEditLesson()"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    class="custom-delete-btn"
+                    (click)="store.deleteRoadmapLesson(owner, lesson().id)"
+                  >
+                    Delete
+                  </button>
+                </div>
+              }
+            </div>
           }
         </div>
       </div>
@@ -64,35 +154,97 @@ interface CategoryGroup {
             <div class="learning-guide-column">
               <h5>What You Will Learn (الأهداف التعليمية)</h5>
               <p class="learning-guide-sub">Core concepts and skills covered in this lesson:</p>
-              <ul class="outcomes-list">
-                @for (outcome of lesson().learningOutcomes; track $index) {
-                  <li>
-                    <span class="outcome-mark" aria-hidden="true">✓</span>
-                    <span>{{ outcome }}</span>
-                  </li>
-                }
-              </ul>
+              @if (lesson().learningOutcomes.length) {
+                <ul class="outcomes-list">
+                  @for (outcome of lesson().learningOutcomes; track $index) {
+                    <li class="outcome-row-editable">
+                      <span class="outcome-mark" aria-hidden="true">✓</span>
+                      <span class="outcome-text" dir="auto">{{ outcome }}</span>
+                      @if (customOwner(); as owner) {
+                        <button
+                          type="button"
+                          class="custom-delete-btn"
+                          (click)="store.removeLessonOutcome(owner, lesson().id, $index)"
+                          aria-label="Remove outcome"
+                          title="Remove outcome"
+                        >
+                          ✕
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="learning-guide-sub">No learning outcomes added yet.</p>
+              }
+
+              @if (customOwner(); as owner) {
+                <form
+                  class="custom-inline-add-row"
+                  [formGroup]="outcomeForm"
+                  (ngSubmit)="submitOutcome(owner)"
+                >
+                  <input
+                    type="text"
+                    formControlName="text"
+                    placeholder="+ Add learning outcome..."
+                    aria-label="Add learning outcome"
+                  />
+                  <button type="submit" class="step-mini-btn">Add</button>
+                </form>
+              }
             </div>
 
             <div class="learning-guide-column">
               <h5>By the End of This Lesson (تقدر تعمل إيه بعد الدرس؟)</h5>
               <p class="learning-guide-sub">Check off each skill as you verify it:</p>
-              <ul class="checklist-interactive">
-                @for (checkText of lesson().completionChecklist; track $index) {
-                  @let cid = lesson().id + '-check-' + $index;
-                  @let checked = !!store.state().checklists[cid];
-                  <li class="checklist-item" [class.is-checked]="checked">
-                    <label>
-                      <input
-                        type="checkbox"
-                        [checked]="checked"
-                        (change)="store.toggleChecklist(cid, $any($event.target).checked)"
-                      />
-                      <span>{{ checkText }}</span>
-                    </label>
-                  </li>
-                }
-              </ul>
+              @if (lesson().completionChecklist.length) {
+                <ul class="checklist-interactive">
+                  @for (checkText of lesson().completionChecklist; track $index) {
+                    @let cid = lesson().id + '-check-' + $index;
+                    @let checked = !!store.state().checklists[cid];
+                    <li class="checklist-item checklist-row-editable" [class.is-checked]="checked">
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="checked"
+                          (change)="store.toggleChecklist(cid, $any($event.target).checked)"
+                        />
+                        <span dir="auto">{{ checkText }}</span>
+                      </label>
+                      @if (customOwner(); as owner) {
+                        <button
+                          type="button"
+                          class="custom-delete-btn"
+                          (click)="store.removeLessonChecklistItem(owner, lesson().id, $index)"
+                          aria-label="Remove checklist item"
+                          title="Remove checklist item"
+                        >
+                          ✕
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="learning-guide-sub">No checklist skills added yet.</p>
+              }
+
+              @if (customOwner(); as owner) {
+                <form
+                  class="custom-inline-add-row"
+                  [formGroup]="checklistForm"
+                  (ngSubmit)="submitChecklist(owner)"
+                >
+                  <input
+                    type="text"
+                    formControlName="text"
+                    placeholder="+ Add checklist skill..."
+                    aria-label="Add checklist skill"
+                  />
+                  <button type="submit" class="step-mini-btn">Add</button>
+                </form>
+              }
             </div>
           </div>
         </details>
@@ -111,96 +263,199 @@ interface CategoryGroup {
                 <h4>Main Recommended Resources</h4>
                 <p dir="auto">أفضل المصادر المباشرة المختارة خصيصاً للدرس ده — مقسمة بين العربي والإنجليزي وبحسب نوع المصدر.</p>
               </div>
-              <span class="resource-count-text tabular">
-                {{ mainResources().ar.length + mainResources().en.length }} curated picks
-              </span>
+              <div class="resource-section-header-right">
+                <span class="resource-count-text tabular">
+                  {{ mainResources().ar.length + mainResources().en.length }} curated picks
+                </span>
+                @if (customOwner()) {
+                  <button
+                    type="button"
+                    class="step-mini-btn"
+                    (click)="addingMainResource.set(!addingMainResource())"
+                  >
+                    {{ addingMainResource() ? 'Close' : '+ Add Main Resource' }}
+                  </button>
+                }
+              </div>
             </div>
 
-            <div class="lang-split-container">
-              @if (arabicMainGroups().length) {
-                <div class="lang-block lang-block-ar">
-                  <div class="lang-block-header">
-                    <h5 class="lang-block-title">المصادر العربية الأساسية · Arabic Resources</h5>
-                    <span class="lang-block-count tabular">{{ mainResources().ar.length }} resources</span>
+            @if (addingMainResource() && customOwner(); as owner) {
+              <form
+                class="custom-sub-add-box"
+                [formGroup]="mainResourceForm"
+                (ngSubmit)="submitMainResource(owner)"
+              >
+                <h5>Add Main Recommended Resource (Arabic or English)</h5>
+                <div class="custom-form-grid">
+                  <input
+                    type="text"
+                    formControlName="title"
+                    placeholder="Resource title *"
+                    aria-label="Main resource title"
+                  />
+                  <input
+                    type="url"
+                    formControlName="url"
+                    placeholder="https://..."
+                    aria-label="Main resource URL"
+                  />
+                  <select formControlName="language" aria-label="Main resource language">
+                    <option value="Arabic">Arabic · عربي</option>
+                    <option value="English">English · إنجليزي</option>
+                  </select>
+                  <select formControlName="type" aria-label="Main resource category">
+                    @for (cat of categoryOrder; track cat) {
+                      <option [value]="cat">{{ cat }}</option>
+                    }
+                  </select>
+                  <input
+                    type="text"
+                    formControlName="author"
+                    placeholder="Author / Channel / Platform (optional)"
+                    aria-label="Main resource author"
+                  />
+                  <div class="custom-two-inline">
+                    <input
+                      type="text"
+                      formControlName="format"
+                      placeholder="Format (Video, Docs, Repo...)"
+                      aria-label="Main resource format"
+                    />
+                    <input
+                      type="text"
+                      formControlName="duration"
+                      placeholder="Duration (optional, e.g. 25 min)"
+                      aria-label="Main resource duration"
+                    />
                   </div>
-                  @for (group of arabicMainGroups(); track group.category) {
-                    <div class="main-category-block">
-                      <h6 class="main-category-title">{{ group.category }} ({{ group.items.length }})</h6>
-                      <div class="main-recommended-grid">
-                        @for (res of group.items; track res.trackId) {
-                          @let done = store.isResourceChecked(res.trackId, res.legacyIds);
-                          <article class="resource-card" [class.completed]="done">
-                            <div class="resource-card-meta">
-                              {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
-                            </div>
-                            <h5 dir="auto">{{ res.title }}</h5>
-                            <div class="resource-card-author">{{ res.author }}</div>
-                            @if (res.why) {
-                              <p class="resource-card-why" dir="auto">{{ res.why }}</p>
-                            }
-                            <div class="resource-card-actions">
-                              <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
-                                {{ res.cta || 'Open Resource' }} ↗
-                              </a>
-                              <label class="resource-completion">
-                                <input
-                                  type="checkbox"
-                                  [checked]="done"
-                                  (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
-                                />
-                                <span>{{ done ? 'Completed' : 'Mark done' }}</span>
-                              </label>
-                            </div>
-                          </article>
-                        }
-                      </div>
-                    </div>
-                  }
+                  <input
+                    class="custom-form-full"
+                    type="text"
+                    formControlName="why"
+                    placeholder="Why this resource helps (optional)"
+                    aria-label="Main resource note"
+                  />
+                  <div class="custom-form-full custom-roadmap-form-actions">
+                    <button type="submit" class="primary-btn">+ Save Main Resource</button>
+                    <button
+                      type="button"
+                      class="secondary-btn"
+                      (click)="addingMainResource.set(false)"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-              }
+              </form>
+            }
 
-              @if (englishMainGroups().length) {
-                <div class="lang-block lang-block-en">
-                  <div class="lang-block-header">
-                    <h5 class="lang-block-title">English Resources · المصادر الإنجليزية</h5>
-                    <span class="lang-block-count tabular">{{ mainResources().en.length }} resources</span>
-                  </div>
-                  @for (group of englishMainGroups(); track group.category) {
-                    <div class="main-category-block">
-                      <h6 class="main-category-title">{{ group.category }} ({{ group.items.length }})</h6>
-                      <div class="main-recommended-grid">
-                        @for (res of group.items; track res.trackId) {
-                          @let done = store.isResourceChecked(res.trackId, res.legacyIds);
-                          <article class="resource-card" [class.completed]="done">
-                            <div class="resource-card-meta">
-                              {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
-                            </div>
-                            <h5 dir="auto">{{ res.title }}</h5>
-                            <div class="resource-card-author">{{ res.author }}</div>
-                            @if (res.why) {
-                              <p class="resource-card-why" dir="auto">{{ res.why }}</p>
-                            }
-                            <div class="resource-card-actions">
-                              <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
-                                {{ res.cta || 'Open Resource' }} ↗
-                              </a>
-                              <label class="resource-completion">
-                                <input
-                                  type="checkbox"
-                                  [checked]="done"
-                                  (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
-                                />
-                                <span>{{ done ? 'Completed' : 'Mark done' }}</span>
-                              </label>
-                            </div>
-                          </article>
-                        }
-                      </div>
+            @if (arabicMainGroups().length || englishMainGroups().length) {
+              <div class="lang-split-container">
+                @if (arabicMainGroups().length) {
+                  <div class="lang-block lang-block-ar">
+                    <div class="lang-block-header">
+                      <h5 class="lang-block-title">المصادر العربية الأساسية · Arabic Resources</h5>
+                      <span class="lang-block-count tabular">{{ mainResources().ar.length }} resources</span>
                     </div>
-                  }
-                </div>
-              }
-            </div>
+                    @for (group of arabicMainGroups(); track group.category) {
+                      <div class="main-category-block">
+                        <h6 class="main-category-title">{{ group.category }} ({{ group.items.length }})</h6>
+                        <div class="main-recommended-grid">
+                          @for (res of group.items; track res.trackId) {
+                            @let done = store.isResourceChecked(res.trackId, res.legacyIds);
+                            <article class="resource-card" [class.completed]="done">
+                              <div class="resource-card-meta">
+                                {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                              </div>
+                              <h5 dir="auto">{{ res.title }}</h5>
+                              <div class="resource-card-author">{{ res.author }}</div>
+                              @if (res.why) {
+                                <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                              }
+                              <div class="resource-card-actions">
+                                <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                                  {{ res.cta || 'Open Resource' }} ↗
+                                </a>
+                                <label class="resource-completion">
+                                  <input
+                                    type="checkbox"
+                                    [checked]="done"
+                                    (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
+                                  />
+                                  <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                                </label>
+                                @if (customOwner(); as owner) {
+                                  <button
+                                    type="button"
+                                    class="custom-delete-btn"
+                                    (click)="store.removeLessonMainResource(owner, lesson().id, 'Arabic', res.id)"
+                                  >
+                                    Delete
+                                  </button>
+                                }
+                              </div>
+                            </article>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (englishMainGroups().length) {
+                  <div class="lang-block lang-block-en">
+                    <div class="lang-block-header">
+                      <h5 class="lang-block-title">English Resources · المصادر الإنجليزية</h5>
+                      <span class="lang-block-count tabular">{{ mainResources().en.length }} resources</span>
+                    </div>
+                    @for (group of englishMainGroups(); track group.category) {
+                      <div class="main-category-block">
+                        <h6 class="main-category-title">{{ group.category }} ({{ group.items.length }})</h6>
+                        <div class="main-recommended-grid">
+                          @for (res of group.items; track res.trackId) {
+                            @let done = store.isResourceChecked(res.trackId, res.legacyIds);
+                            <article class="resource-card" [class.completed]="done">
+                              <div class="resource-card-meta">
+                                {{ res.language }} · {{ res.format || res.type }}@if (res.duration) { · {{ res.duration }} }
+                              </div>
+                              <h5 dir="auto">{{ res.title }}</h5>
+                              <div class="resource-card-author">{{ res.author }}</div>
+                              @if (res.why) {
+                                <p class="resource-card-why" dir="auto">{{ res.why }}</p>
+                              }
+                              <div class="resource-card-actions">
+                                <a class="open-resource" [href]="safeUrl(res.url)" target="_blank" rel="noopener noreferrer">
+                                  {{ res.cta || 'Open Resource' }} ↗
+                                </a>
+                                <label class="resource-completion">
+                                  <input
+                                    type="checkbox"
+                                    [checked]="done"
+                                    (change)="store.toggleResource(res.trackId, $any($event.target).checked, res.legacyIds)"
+                                  />
+                                  <span>{{ done ? 'Completed' : 'Mark done' }}</span>
+                                </label>
+                                @if (customOwner(); as owner) {
+                                  <button
+                                    type="button"
+                                    class="custom-delete-btn"
+                                    (click)="store.removeLessonMainResource(owner, lesson().id, 'English', res.id)"
+                                  >
+                                    Delete
+                                  </button>
+                                }
+                              </div>
+                            </article>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="learning-guide-sub">No main recommended resources added for this lesson yet.</p>
+            }
           </section>
 
           <!-- Other Resources Library -->
@@ -375,7 +630,7 @@ interface CategoryGroup {
               <input
                 type="text"
                 formControlName="name"
-                placeholder="Resource title (e.g. Closures Article)"
+                placeholder="Resource title (e.g. Closures Article / GitHub Repo)"
                 aria-label="Resource title"
               />
               <input
@@ -407,37 +662,114 @@ interface CategoryGroup {
           </div>
 
           <!-- Practical Exercises -->
-          @if (lesson().exercises.length) {
+          @if (lesson().exercises.length || customOwner()) {
             <div class="practice-section">
-              <h5>Practical Exercises &amp; Challenges</h5>
-              <div class="practice-grid">
-                @for (ex of lesson().exercises; track $index) {
-                  @let eid = lesson().id + '-exercise-' + $index;
-                  @let solved = !!store.state().exercises[eid];
-                  <article class="practice-card" [class.completed]="solved">
-                    <div class="practice-meta">{{ ex.level }} · {{ ex.topic || lesson().title }}</div>
-                    <h6>{{ ex.title }}</h6>
-                    <p>{{ ex.description }}</p>
-                    <div class="practice-actions">
-                      @if (ex.url) {
-                        <a class="practice-link" [href]="safeUrl(ex.url)" target="_blank" rel="noopener noreferrer">
-                          Open Practice ↗
-                        </a>
-                      } @else {
-                        <span>Local Drill</span>
-                      }
-                      <label class="resource-completion">
-                        <input
-                          type="checkbox"
-                          [checked]="solved"
-                          (change)="store.toggleExercise(eid, $any($event.target).checked)"
-                        />
-                        <span>{{ solved ? 'Solved' : 'Mark solved' }}</span>
-                      </label>
-                    </div>
-                  </article>
+              <div class="practice-section-header">
+                <h5>Practical Exercises &amp; Challenges ({{ lesson().exercises.length }})</h5>
+                @if (customOwner()) {
+                  <button
+                    type="button"
+                    class="step-mini-btn"
+                    (click)="addingExercise.set(!addingExercise())"
+                  >
+                    {{ addingExercise() ? 'Close' : '+ Add Exercise' }}
+                  </button>
                 }
               </div>
+
+              @if (addingExercise() && customOwner(); as owner) {
+                <form
+                  class="custom-sub-add-box"
+                  [formGroup]="exerciseForm"
+                  (ngSubmit)="submitExercise(owner)"
+                >
+                  <div class="custom-form-grid">
+                    <input
+                      type="text"
+                      formControlName="title"
+                      placeholder="Exercise title *"
+                      aria-label="Exercise title"
+                    />
+                    <div class="custom-two-inline">
+                      <select formControlName="level" aria-label="Exercise difficulty">
+                        <option value="Easy">Easy</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Hard">Hard</option>
+                      </select>
+                      <input
+                        type="text"
+                        formControlName="topic"
+                        placeholder="Topic (e.g. State, Arrays)"
+                        aria-label="Exercise topic"
+                      />
+                    </div>
+                    <input
+                      type="url"
+                      formControlName="url"
+                      placeholder="Practice URL (optional, LeetCode / CodePen / GitHub...)"
+                      aria-label="Exercise URL"
+                    />
+                    <input
+                      type="text"
+                      formControlName="description"
+                      placeholder="Short prompt or description (optional)"
+                      aria-label="Exercise description"
+                    />
+                    <div class="custom-form-full custom-roadmap-form-actions">
+                      <button type="submit" class="primary-btn">+ Save Exercise</button>
+                      <button
+                        type="button"
+                        class="secondary-btn"
+                        (click)="addingExercise.set(false)"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              }
+
+              @if (lesson().exercises.length) {
+                <div class="practice-grid">
+                  @for (ex of lesson().exercises; track $index) {
+                    @let eid = lesson().id + '-exercise-' + $index;
+                    @let solved = !!store.state().exercises[eid];
+                    <article class="practice-card" [class.completed]="solved">
+                      <div class="practice-meta">{{ ex.level }} · {{ ex.topic || lesson().title }}</div>
+                      <h6 dir="auto">{{ ex.title }}</h6>
+                      <p dir="auto">{{ ex.description }}</p>
+                      <div class="practice-actions">
+                        @if (ex.url) {
+                          <a class="practice-link" [href]="safeUrl(ex.url)" target="_blank" rel="noopener noreferrer">
+                            Open Practice ↗
+                          </a>
+                        } @else {
+                          <span>Local Drill</span>
+                        }
+                        <label class="resource-completion">
+                          <input
+                            type="checkbox"
+                            [checked]="solved"
+                            (change)="store.toggleExercise(eid, $any($event.target).checked)"
+                          />
+                          <span>{{ solved ? 'Solved' : 'Mark solved' }}</span>
+                        </label>
+                        @if (customOwner(); as owner) {
+                          <button
+                            type="button"
+                            class="custom-delete-btn"
+                            (click)="store.removeLessonExercise(owner, lesson().id, $index)"
+                          >
+                            Delete
+                          </button>
+                        }
+                      </div>
+                    </article>
+                  }
+                </div>
+              } @else {
+                <p class="learning-guide-sub">No practice exercises added yet.</p>
+              }
             </div>
           }
         </details>
@@ -449,6 +781,9 @@ export class LessonCardComponent {
   readonly store = inject(TrackerStoreService);
   readonly lesson = input.required<LessonItem>();
   readonly focused = input<boolean>(false);
+  readonly customOwner = input<CustomRoadmapOwner | null>(null);
+  readonly canMoveUp = input<boolean>(false);
+  readonly canMoveDown = input<boolean>(false);
 
   readonly categoryOrder = OTHER_CATEGORY_ORDER;
 
@@ -456,10 +791,48 @@ export class LessonCardComponent {
   readonly resourcesOpen = signal(false);
   readonly otherOpen = signal(false);
 
+  readonly editingLesson = signal(false);
+  readonly addingMainResource = signal(false);
+  readonly addingExercise = signal(false);
+
   readonly otherSearch = signal('');
   readonly otherLang = signal<'All' | ResourceLanguage>('All');
   readonly otherStatus = signal<'All' | 'completed' | 'incomplete'>('All');
   readonly otherType = signal<'All' | ResourceCategory>('All');
+
+  readonly editLessonForm = new FormGroup({
+    title: new FormControl('', { nonNullable: true }),
+    difficulty: new FormControl<LessonDifficulty>('Beginner', { nonNullable: true }),
+    studyTime: new FormControl('45 min', { nonNullable: true }),
+    description: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly outcomeForm = new FormGroup({
+    text: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly checklistForm = new FormGroup({
+    text: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly mainResourceForm = new FormGroup({
+    title: new FormControl('', { nonNullable: true }),
+    url: new FormControl('', { nonNullable: true }),
+    language: new FormControl<ResourceLanguage>('Arabic', { nonNullable: true }),
+    type: new FormControl<ResourceCategory>('Videos & Courses', { nonNullable: true }),
+    author: new FormControl('', { nonNullable: true }),
+    format: new FormControl('', { nonNullable: true }),
+    duration: new FormControl('', { nonNullable: true }),
+    why: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly exerciseForm = new FormGroup({
+    title: new FormControl('', { nonNullable: true }),
+    level: new FormControl<'Easy' | 'Medium' | 'Hard'>('Easy', { nonNullable: true }),
+    topic: new FormControl('', { nonNullable: true }),
+    url: new FormControl('', { nonNullable: true }),
+    description: new FormControl('', { nonNullable: true }),
+  });
 
   readonly customForm = new FormGroup({
     name: new FormControl('', { nonNullable: true }),
@@ -490,12 +863,14 @@ export class LessonCardComponent {
 
   readonly allOtherItems = computed<TrackedResourceItem[]>(() => {
     const les = this.lesson();
-    const suggestions = getOtherResourceSuggestions(les).map((r) => ({
-      ...r,
-      trackId: `${les.id}-other-${r.id}`,
-      legacyIds: [],
-      isCustom: false,
-    }));
+    const suggestions = this.customOwner()
+      ? []
+      : getOtherResourceSuggestions(les).map((r) => ({
+          ...r,
+          trackId: `${les.id}-other-${r.id}`,
+          legacyIds: [],
+          isCustom: false,
+        }));
 
     const custom = (this.store.state().customResources[les.id] || []).map((c) => ({
       id: c.id,
@@ -563,6 +938,81 @@ export class LessonCardComponent {
 
   safeUrl(url: string): string {
     return this.store.isValidHttpUrl(url) ? url : '#';
+  }
+
+  startEditLesson(): void {
+    const les = this.lesson();
+    this.editLessonForm.setValue({
+      title: les.title,
+      difficulty: les.difficulty,
+      studyTime: les.studyTime,
+      description: les.description,
+    });
+    this.editingLesson.set(true);
+  }
+
+  saveLessonEdit(owner: CustomRoadmapOwner): void {
+    const ok = this.store.updateRoadmapLesson(
+      owner,
+      this.lesson().id,
+      this.editLessonForm.getRawValue(),
+    );
+    if (ok) {
+      this.editingLesson.set(false);
+    }
+  }
+
+  submitOutcome(owner: CustomRoadmapOwner): void {
+    const text = this.outcomeForm.controls.text.value;
+    if (this.store.addLessonOutcome(owner, this.lesson().id, text)) {
+      this.outcomeForm.reset({ text: '' });
+    }
+  }
+
+  submitChecklist(owner: CustomRoadmapOwner): void {
+    const text = this.checklistForm.controls.text.value;
+    if (this.store.addLessonChecklistItem(owner, this.lesson().id, text)) {
+      this.checklistForm.reset({ text: '' });
+    }
+  }
+
+  submitMainResource(owner: CustomRoadmapOwner): void {
+    const ok = this.store.addLessonMainResource(
+      owner,
+      this.lesson().id,
+      this.mainResourceForm.getRawValue(),
+    );
+    if (ok) {
+      this.mainResourceForm.reset({
+        title: '',
+        url: '',
+        language: 'Arabic',
+        type: 'Videos & Courses',
+        author: '',
+        format: '',
+        duration: '',
+        why: '',
+      });
+      this.addingMainResource.set(false);
+    }
+  }
+
+  submitExercise(owner: CustomRoadmapOwner): void {
+    const ok = this.store.addLessonExercise(
+      owner,
+      this.lesson().id,
+      this.exerciseForm.getRawValue(),
+    );
+    if (ok) {
+      this.exerciseForm.reset({
+        title: '',
+        level: 'Easy',
+        topic: '',
+        url: '',
+        description: '',
+      });
+      this.addingExercise.set(false);
+    }
   }
 
   submitCustomResource(): void {
