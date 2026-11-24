@@ -3,7 +3,7 @@ import {
   isMissingRelationOrColumnError,
   sendJson,
   verifySuperAdmin,
-} from '../../server-lib/admin-auth';
+} from '../../server-lib/admin-auth.js';
 
 function parseIsoDateBoundary(raw: string, endOfDay: boolean): string | null {
   const trimmed = raw.trim();

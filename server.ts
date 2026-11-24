@@ -11,13 +11,13 @@ if (fs.existsSync(path.resolve(process.cwd(), '.env'))) {
   dotenv.config();
 }
 
-import publicConfigHandler from './api/public-config';
-import registerHandler from './api/auth/register';
-import adminSessionHandler from './api/admin/session';
-import adminOverviewHandler from './api/admin/overview';
-import adminStudentsHandler from './api/admin/students';
-import adminSettingsHandler from './api/admin/settings';
-import adminAuditLogsHandler from './api/admin/audit-logs';
+import publicConfigHandler from './api/public-config.js';
+import registerHandler from './api/auth/register.js';
+import adminSessionHandler from './api/admin/session.js';
+import adminOverviewHandler from './api/admin/overview.js';
+import adminStudentsHandler from './api/admin/students.js';
+import adminSettingsHandler from './api/admin/settings.js';
+import adminAuditLogsHandler from './api/admin/audit-logs.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);

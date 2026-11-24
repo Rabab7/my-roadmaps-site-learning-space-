@@ -4,13 +4,13 @@ import {
   getSupabaseUrlEnv,
   isPublicAnonKeyValue,
   isValidSupabaseHttpUrl,
-} from '../server-lib/admin-auth';
+} from '../server-lib/admin-auth.js';
 import {
   getDefaultPublicSettings,
   loadPublicPlatformSettingsWithStatus,
   type PublicPlatformSettings,
   type PublicPlatformSettingsLoadStatus,
-} from '../server-lib/platform-settings';
+} from '../server-lib/platform-settings.js';
 
 export interface PublicConfigPayload {
   supabaseUrl: string;

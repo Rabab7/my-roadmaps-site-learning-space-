@@ -4,8 +4,8 @@ import {
   createAnonServerClient,
   readJsonBody,
   sendJson,
-} from '../../server-lib/admin-auth';
-import { loadPublicPlatformSettingsWithStatus } from '../../server-lib/platform-settings';
+} from '../../server-lib/admin-auth.js';
+import { loadPublicPlatformSettingsWithStatus } from '../../server-lib/platform-settings.js';
 
 interface RegisterRequestBody {
   email?: unknown;

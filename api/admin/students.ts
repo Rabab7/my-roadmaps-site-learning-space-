@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { SUBJECTS } from '../../src/app/core/data/curriculum.data';
+import { SUBJECTS } from '../../src/app/core/data/curriculum.data.js';
 import {
   JsonBodyError,
   getAdminIdsSet,
@@ -10,7 +10,7 @@ import {
   sendJson,
   verifySuperAdmin,
   type VerifiedAdminContext,
-} from '../../server-lib/admin-auth';
+} from '../../server-lib/admin-auth.js';
 
 export type StudentStatusFilter = 'all' | 'active' | 'unconfirmed' | 'suspended';
 

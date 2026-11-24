@@ -3,7 +3,7 @@ import {
   createServiceRoleClient,
   extractBearerToken,
   sendJson,
-} from '../../server-lib/admin-auth';
+} from '../../server-lib/admin-auth.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {

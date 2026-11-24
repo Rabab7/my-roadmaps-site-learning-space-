@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { User } from '@supabase/supabase-js';
-import { SUBJECTS } from '../../src/app/core/data/curriculum.data';
-import { getAdminIdsSet, sendJson, verifySuperAdmin } from '../../server-lib/admin-auth';
+import { SUBJECTS } from '../../src/app/core/data/curriculum.data.js';
+import { getAdminIdsSet, sendJson, verifySuperAdmin } from '../../server-lib/admin-auth.js';
 
 function isUserSuspended(user: User): boolean {
   const bannedUntil = (user as User & { banned_until?: string | null }).banned_until;

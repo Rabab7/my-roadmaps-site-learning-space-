@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createServiceRoleClient,
   isMissingRelationOrColumnError,
-} from './admin-auth';
+} from './admin-auth.js';
 
 export type PlatformSettingKey =
   | 'registration_enabled'

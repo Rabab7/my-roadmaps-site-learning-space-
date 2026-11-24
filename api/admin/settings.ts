@@ -11,13 +11,13 @@ import {
   recordAdminAuditLog,
   sendJson,
   verifySuperAdmin,
-} from '../../server-lib/admin-auth';
+} from '../../server-lib/admin-auth.js';
 import {
   getPlatformSettingCatalogEntry,
   isApprovedPlatformSettingKey,
   loadAllAdminSettings,
   validatePlatformSettingUpdate,
-} from '../../server-lib/platform-settings';
+} from '../../server-lib/platform-settings.js';
 
 interface PatchSettingBody {
   key?: unknown;
