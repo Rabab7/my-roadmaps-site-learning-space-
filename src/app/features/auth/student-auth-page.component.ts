@@ -1,9 +1,35 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  type AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  type ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map, merge, startWith } from 'rxjs';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
 
 export type AuthPageMode = 'login' | 'register' | 'forgot' | 'reset';
+
+function trimmedMinLengthValidator(min: number): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const val = typeof control.value === 'string' ? control.value.trim() : '';
+    return val.length >= min ? null : { trimmedMinLength: { requiredLength: min } };
+  };
+}
+
+function passwordsMatchValidator(group: AbstractControl): ValidationErrors | null {
+  const password = group.get('password')?.value;
+  const confirmPassword = group.get('confirmPassword')?.value;
+  if (typeof confirmPassword !== 'string' || confirmPassword.length === 0) {
+    return null;
+  }
+  return password === confirmPassword ? null : { passwordMismatch: true };
+}
 
 @Component({
   selector: 'app-student-auth-page',
@@ -119,10 +145,17 @@ export type AuthPageMode = 'login' | 'register' | 'forgot' | 'reset';
           } @else if (mode() === 'register') {
             @if (!store.supabase.registrationEnabled()) {
               <div class="auth-notice" role="status">
-                <strong>Registration Currently Closed</strong>
-                <p>
-                  New student signups are temporarily paused by the platform administrator. Existing students and administrators can still sign in normally.
-                </p>
+                @if (store.supabase.publicSettingsStatus() === 'query_error') {
+                  <strong>Registration Availability Unavailable</strong>
+                  <p>
+                    The server could not verify registration settings from Supabase right now. Please try again shortly or contact the platform administrator.
+                  </p>
+                } @else {
+                  <strong>Registration Currently Closed</strong>
+                  <p>
+                    New student signups are temporarily paused by the platform administrator. Existing students and administrators can still sign in normally.
+                  </p>
+                }
                 <div class="auth-unavailable-actions">
                   <a routerLink="/login" [queryParams]="{ returnUrl: returnUrl() }" class="primary-btn">
                     Go to Student Sign In
@@ -200,7 +233,9 @@ export type AuthPageMode = 'login' | 'register' | 'forgot' | 'reset';
                     {{ showConfirmPassword() ? 'Hide' : 'Show' }}
                   </button>
                 </div>
-                @if (passwordMismatch()) {
+                @if (registerForm.controls.confirmPassword.touched && registerForm.controls.confirmPassword.hasError('required')) {
+                  <small class="field-error">Please confirm your password.</small>
+                } @else if (passwordMismatch()) {
                   <small class="field-error">Passwords do not match.</small>
                 }
               </label>
@@ -215,11 +250,7 @@ export type AuthPageMode = 'login' | 'register' | 'forgot' | 'reset';
               <button
                 type="submit"
                 class="primary-btn auth-submit-btn"
-                [disabled]="
-                  submitting() ||
-                  !store.supabase.configured() ||
-                  !store.supabase.registrationEnabled()
-                "
+                [disabled]="registerSubmitDisabled()"
               >
                 {{ submitting() ? 'Creating Account...' : 'Create Student Account' }}
               </button>
@@ -361,24 +392,51 @@ export class StudentAuthPageComponent implements OnInit {
     }),
   });
 
-  readonly registerForm = new FormGroup({
-    fullName: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.minLength(2)],
-    }),
-    email: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.email],
-    }),
-    password: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.minLength(6)],
-    }),
-    confirmPassword: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
-  });
+  readonly registerForm = new FormGroup(
+    {
+      fullName: new FormControl('', {
+        nonNullable: true,
+        validators: [
+          Validators.required,
+          trimmedMinLengthValidator(2),
+          Validators.maxLength(120),
+        ],
+      }),
+      email: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+      }),
+      password: new FormControl('', {
+        nonNullable: true,
+        validators: [
+          Validators.required,
+          Validators.minLength(6),
+          Validators.maxLength(128),
+        ],
+      }),
+      confirmPassword: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+    },
+    { validators: [passwordsMatchValidator] },
+  );
+
+  private readonly registerFormValid = toSignal(
+    merge(this.registerForm.statusChanges, this.registerForm.valueChanges).pipe(
+      startWith(null),
+      map(() => this.registerForm.valid),
+    ),
+    { initialValue: this.registerForm.valid },
+  );
+
+  readonly registerSubmitDisabled = computed(
+    () =>
+      this.submitting() ||
+      !this.store.supabase.configured() ||
+      !this.store.supabase.registrationEnabled() ||
+      !this.registerFormValid(),
+  );
 
   readonly forgotForm = new FormGroup({
     email: new FormControl('', {
@@ -426,7 +484,11 @@ export class StudentAuthPageComponent implements OnInit {
 
   passwordMismatch(): boolean {
     const c = this.registerForm.controls;
-    return c.confirmPassword.touched && c.password.value !== c.confirmPassword.value;
+    return (
+      (c.confirmPassword.touched || c.confirmPassword.dirty) &&
+      c.confirmPassword.value.length > 0 &&
+      c.password.value !== c.confirmPassword.value
+    );
   }
 
   resetPasswordMismatch(): boolean {
@@ -443,7 +505,15 @@ export class StudentAuthPageComponent implements OnInit {
     if (rawReturn && rawReturn.startsWith('/') && !rawReturn.startsWith('//')) {
       this.returnUrl.set(rawReturn);
     }
-    void this.store.supabase.initialize();
+    void this.store.supabase.initialize().then(() => {
+      if (
+        this.mode() === 'register' &&
+        this.store.supabase.configured() &&
+        !this.store.supabase.registrationEnabled()
+      ) {
+        void this.store.supabase.refreshPublicSettings();
+      }
+    });
   }
 
   async submitLogin(): Promise<void> {
@@ -468,10 +538,15 @@ export class StudentAuthPageComponent implements OnInit {
   }
 
   async submitRegister(): Promise<void> {
+    if (this.submitting()) return;
     this.errorMsg.set('');
     this.infoMsg.set('');
     if (!this.store.supabase.registrationEnabled()) {
-      this.errorMsg.set('New student registration is currently closed by the platform administrator.');
+      this.errorMsg.set(
+        this.store.supabase.publicSettingsStatus() === 'query_error'
+          ? 'Registration availability could not be verified from the server right now. Please try again shortly.'
+          : 'New student registration is currently closed by the platform administrator.',
+      );
       return;
     }
     this.registerForm.markAllAsTouched();

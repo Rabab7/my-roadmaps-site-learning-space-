@@ -33,12 +33,19 @@ export interface CloudProgressPayload {
   theme: ThemeMode;
 }
 
+type PublicPlatformSettingsStatus =
+  | 'ok'
+  | 'table_missing'
+  | 'service_role_missing'
+  | 'query_error';
+
 interface PublicConfigResponse {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
   configured?: boolean;
   missing?: string[];
   publicSettings?: PublicPlatformSettings;
+  settingsStatus?: PublicPlatformSettingsStatus;
 }
 
 const VALID_SUBJECT_IDS: SubjectId[] = ['js', 'ts', 'ds', 'alg', 'ps'];
@@ -68,6 +75,7 @@ export class SupabaseService {
   readonly adminAuthError = signal<string | null>(null);
   readonly adminAuthStatus = signal<number | null>(null);
   readonly registrationEnabled = signal(true);
+  readonly publicSettingsStatus = signal<PublicPlatformSettingsStatus | null>(null);
   readonly announcementBanner = signal<AnnouncementBannerConfig>({
     enabled: false,
     message: '',
@@ -177,6 +185,9 @@ export class SupabaseService {
             return;
           }
 
+          if (cfg.settingsStatus) {
+            this.publicSettingsStatus.set(cfg.settingsStatus);
+          }
           if (cfg.publicSettings) {
             this.applyPublicSettings(cfg.publicSettings);
             this.publicSettingsLoaded = true;
@@ -325,6 +336,9 @@ export class SupabaseService {
       });
       if (!res.ok) return;
       const cfg = (await res.json().catch(() => null)) as PublicConfigResponse | null;
+      if (cfg?.settingsStatus) {
+        this.publicSettingsStatus.set(cfg.settingsStatus);
+      }
       if (cfg?.publicSettings) {
         this.applyPublicSettings(cfg.publicSettings);
         this.publicSettingsLoaded = true;
@@ -417,6 +431,7 @@ export class SupabaseService {
     this.client = null;
     this.activeConfigKey = null;
     this.configured.set(false);
+    this.publicSettingsStatus.set(null);
     this.user.set(null);
     this.clearAuthMetadata();
     this.authReady.set(true);
