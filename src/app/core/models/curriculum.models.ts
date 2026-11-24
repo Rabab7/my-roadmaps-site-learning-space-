@@ -143,6 +143,13 @@ export interface DashboardCustomTrack extends SubjectItem {
   isCustom: true;
 }
 
+export interface LastStudiedEntry {
+  subjectId: string;
+  lessonId: string;
+  kind: 'official' | 'customTrack' | 'trackCustom';
+  updatedAt: string;
+}
+
 export interface LearningTrackerState {
   lessons: Record<string, boolean>;
   resources: Record<string, boolean>;
@@ -151,6 +158,7 @@ export interface LearningTrackerState {
   customResources: Record<string, CustomResource[]>;
   customRoadmaps: Partial<Record<SubjectId, CustomTrackRoadmap>>;
   customTracks: DashboardCustomTrack[];
+  lastStudied?: LastStudiedEntry | null;
   theme: ThemeMode;
 }
 
@@ -166,3 +174,238 @@ export interface ConfirmDialogState {
   message: string;
   confirmLabel: string;
 }
+
+export type CloudSyncStatus =
+  | 'local'
+  | 'loading'
+  | 'syncing'
+  | 'synced'
+  | 'unsaved'
+  | 'offline'
+  | 'error';
+
+export interface StudentProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  avatarPath?: string | null;
+  avatarUrl?: string | null;
+  updatedAt: string | null;
+}
+
+export interface AuthPromptState {
+  open: boolean;
+  title: string;
+  message: string;
+  returnUrl: string;
+}
+
+export interface LegacyMigrationPromptState {
+  open: boolean;
+  lessonsCount: number;
+  customTracksCount: number;
+  customResourcesCount: number;
+}
+
+export interface AdminOverviewStats {
+  totalStudents: number;
+  confirmedStudents: number;
+  suspendedStudents: number;
+  newRegistrations7d: number;
+  activeStudents7d: number;
+  totalCompletedLessons: number;
+  totalCompletedExercises: number;
+  totalCompletedResources: number;
+  totalCustomResources: number;
+  totalCustomRoadmaps: number;
+  customRoadmapsTableReady: boolean;
+  trackEngagement: Array<{
+    trackId: string;
+    trackName: string;
+    totalLessons: number;
+    totalCompletions: number;
+    averagePct: number;
+  }>;
+  recentRegistrations: Array<{
+    id: string;
+    email: string;
+    fullName: string;
+    createdAt: string;
+    confirmed: boolean;
+    suspended: boolean;
+  }>;
+}
+
+export interface AdminStudentSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  createdAt: string;
+  lastSignInAt: string | null;
+  emailConfirmed: boolean;
+  suspended: boolean;
+  bannedUntil: string | null;
+  completedLessonsCount: number;
+  completedExercisesCount: number;
+  completedResourcesCount: number;
+  customResourcesCount: number;
+  customRoadmapsCount: number;
+  theme: ThemeMode;
+}
+
+export interface AdminStudentsListResponse {
+  students: AdminStudentSummary[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  statusCounts: {
+    all: number;
+    active: number;
+    unconfirmed: number;
+    suspended: number;
+  };
+}
+
+export interface AdminStudentTrackLevelProgress {
+  id: string;
+  name: string;
+  totalLessons: number;
+  completedLessons: number;
+  completionPct: number;
+}
+
+export interface AdminStudentTrackProgress {
+  trackId: string;
+  trackName: string;
+  shortName: string;
+  icon: string;
+  accentColor: string;
+  totalLevels: number;
+  totalLessons: number;
+  completedLessons: number;
+  completionPct: number;
+  hasCustomRoadmap: boolean;
+  levels: AdminStudentTrackLevelProgress[];
+}
+
+export interface AdminStudentDetail extends AdminStudentSummary {
+  completedChecklistsCount: number;
+  progressUpdatedAt: string | null;
+  lastStudied: LastStudiedEntry | null;
+  customRoadmapsTableReady: boolean;
+  lessons: Record<string, boolean>;
+  trackProgress: AdminStudentTrackProgress[];
+  customRoadmaps: Array<{
+    id: string;
+    kind: 'custom_track' | 'track_custom';
+    title: string;
+    subjectId: string;
+    description?: string;
+    roadmapUrl?: string;
+    levelsCount: number;
+    lessonsCount: number;
+    completedLessonsCount: number;
+    updatedAt: string;
+  }>;
+  customResources: Array<{
+    id: string;
+    lessonId: string;
+    name: string;
+    url: string;
+    language: string;
+    type: string;
+    description?: string;
+    createdAt: string;
+  }>;
+}
+
+export type PlatformSettingKey =
+  | 'registration_enabled'
+  | 'announcement_banner'
+  | 'maintenance_mode'
+  | 'guest_preview_mode';
+
+export interface AnnouncementBannerConfig {
+  enabled: boolean;
+  message: string;
+  variant: 'info' | 'warning';
+}
+
+export interface MaintenanceModeConfig {
+  enabled: boolean;
+  message: string;
+}
+
+export interface GuestPreviewModeConfig {
+  enabled: boolean;
+  freeLessonsPerTrack: number;
+}
+
+export interface PublicPlatformSettings {
+  registrationEnabled: boolean;
+  announcementBanner: AnnouncementBannerConfig;
+  maintenanceMode: MaintenanceModeConfig;
+  guestPreviewMode: GuestPreviewModeConfig;
+  source: 'database' | 'default';
+}
+
+export interface AdminPlatformSettingItem {
+  key: PlatformSettingKey;
+  value: unknown;
+  description: string;
+  isPublic: boolean;
+  updatedAt: string | null;
+  source: 'database' | 'default';
+}
+
+export interface AdminInfrastructureDiagnostics {
+  checkedAt: string;
+  environment: {
+    supabaseUrlConfigured: boolean;
+    supabaseAnonKeyConfigured: boolean;
+    serviceRoleKeyConfigured: boolean;
+  };
+  database: {
+    connected: boolean;
+    platformAdminsCount: number | null;
+    migration001Ready: boolean;
+    migration002ProfilesReady: boolean;
+    migration002ProgressReady: boolean;
+    migration003SettingsReady: boolean;
+    migration003AuditLogsReady: boolean;
+  };
+  storage: {
+    bucketCheckSucceeded: boolean;
+    avatarsBucketExists: boolean;
+    avatarsBucketPrivate: boolean | null;
+  };
+}
+
+export interface AdminSettingsResponse {
+  diagnostics: AdminInfrastructureDiagnostics;
+  settingsTableReady: boolean;
+  settings: AdminPlatformSettingItem[];
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  adminUserId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAuditLogsResponse {
+  tableReady: boolean;
+  logs: AdminAuditLogItem[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  availableActions: string[];
+}
+
+

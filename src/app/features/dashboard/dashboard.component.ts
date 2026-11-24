@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { LessonItem, LevelItem, SubjectId, SubjectItem } from '../../core/models/curriculum.models';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
 import { DashboardCustomTracksComponent } from '../dashboard-custom-tracks/dashboard-custom-tracks.component';
@@ -7,7 +8,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RoadmapTimelineComponent, DashboardCustomTracksComponent],
+  imports: [RouterLink, RoadmapTimelineComponent, DashboardCustomTracksComponent],
   template: `
     <section class="dashboard">
       <!-- Hero Command Grid -->
@@ -20,14 +21,32 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
               كل درس هنا معاه أهداف واضحة، أفضل المصادر المختارة بالعربي والإنجليزي، وتمارين عملية بتحفظ تقدمك تلقائياً.
             </p>
             <div class="hero-actions">
-              @if (store.nextRecommendedLesson(); as next) {
-                <button
-                  type="button"
-                  class="primary-btn"
-                  (click)="store.navigateToSubject(next.subject.id, next.lesson.id)"
+              @if (store.isAuthenticated()) {
+                @if (store.continueLearningTarget(); as target) {
+                  <button
+                    type="button"
+                    class="primary-btn"
+                    (click)="store.navigateToSubject(target.subjectId, target.lesson.id)"
+                  >
+                    {{ target.source === 'last-studied' || target.source === 'in-progress' ? 'Continue Learning →' : 'Continue Next Lesson →' }}
+                  </button>
+                }
+                <a
+                  routerLink="/my-roadmaps"
+                  class="secondary-btn hero-link-btn"
                 >
-                  Continue Next Lesson →
-                </button>
+                  My Roadmaps
+                </a>
+              } @else {
+                @if (store.nextRecommendedLesson(); as next) {
+                  <button
+                    type="button"
+                    class="primary-btn"
+                    (click)="store.navigateToSubject(next.subject.id, next.lesson.id)"
+                  >
+                    Continue Next Lesson →
+                  </button>
+                }
               }
               <button type="button" class="secondary-btn" (click)="scrollToRoadmap()">
                 View Full Roadmap
@@ -51,14 +70,18 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
                   />
                 </svg>
                 <div class="ring-center tabular">
-                  <strong>{{ store.overallProgressPct() }}%</strong>
-                  <span>Mastery</span>
+                  <strong>{{ store.isAuthenticated() ? store.overallProgressPct() + '%' : '5 Free' }}</strong>
+                  <span>{{ store.isAuthenticated() ? 'Mastery' : 'Previews' }}</span>
                 </div>
               </div>
               <div class="mastery-copy">
-                <span class="focus-label">Overall Journey</span>
+                <span class="focus-label">{{ store.isAuthenticated() ? 'Overall Journey' : 'Public Curriculum' }}</span>
                 <strong class="tabular">
-                  {{ store.completedLessonsCount() }} of {{ store.totalLessonsCount() }} lessons
+                  @if (store.isAuthenticated()) {
+                    {{ store.completedLessonsCount() }} of {{ store.totalLessonsCount() }} lessons
+                  } @else {
+                    {{ store.totalLessonsCount() }} structured lessons
+                  }
                 </strong>
                 <p>Across 5 core software engineering tracks</p>
               </div>
@@ -66,65 +89,107 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
 
             <!-- Current Learning Focus Spotlight -->
             <div class="focus-panel">
-              @if (store.nextRecommendedLesson(); as nextUp) {
-                <span class="focus-label">Current Learning Focus · الدرس التالي</span>
-                <h3 class="focus-title">{{ nextUp.lesson.title }}</h3>
-                <div class="focus-meta">
-                  {{ nextUp.subject.name }} · {{ nextUp.level.name }} · {{ nextUp.lesson.studyTime }}
-                </div>
-                <p class="focus-desc">{{ nextUp.lesson.description }}</p>
-                <button
-                  type="button"
-                  class="focus-btn"
-                  (click)="store.navigateToSubject(nextUp.subject.id, nextUp.lesson.id)"
-                >
-                  Open Lesson →
-                </button>
+              @if (store.isAuthenticated()) {
+                @if (store.continueLearningTarget(); as focus) {
+                  <span class="focus-label">
+                    @if (focus.source === 'last-studied') {
+                      Last Studied · آخر درس ذاكرته
+                    } @else if (focus.source === 'in-progress') {
+                      In Progress · استكمل درسك
+                    } @else {
+                      Current Learning Focus · الدرس التالي
+                    }
+                  </span>
+                  <h3 class="focus-title" dir="auto">{{ focus.lesson.title }}</h3>
+                  <div class="focus-meta" dir="auto">
+                    {{ focus.subjectName }} · {{ focus.level.name }} · {{ focus.lesson.studyTime }}
+                  </div>
+                  <p class="focus-desc" dir="auto">{{ focus.lesson.description }}</p>
+                  <button
+                    type="button"
+                    class="focus-btn"
+                    (click)="store.navigateToSubject(focus.subjectId, focus.lesson.id)"
+                  >
+                    Open Lesson →
+                  </button>
+                } @else {
+                  <span class="focus-label">All Core Tracks Completed!</span>
+                  <h3 class="focus-title">
+                    You finished all {{ store.totalLessonsCount() }} curriculum lessons.
+                  </h3>
+                  <p class="focus-desc">
+                    Keep practicing mixed Problem Solving challenges and building real projects.
+                  </p>
+                }
               } @else {
-                <span class="focus-label">All Core Tracks Completed!</span>
-                <h3 class="focus-title">
-                  You finished all {{ store.totalLessonsCount() }} curriculum lessons.
-                </h3>
-                <p class="focus-desc">
-                  Keep practicing mixed Problem Solving challenges and building real projects.
-                </p>
+                @if (store.nextRecommendedLesson(); as nextUp) {
+                  <span class="focus-label">Free Guest Preview · ابدأ مجاناً</span>
+                  <h3 class="focus-title">{{ nextUp.lesson.title }}</h3>
+                  <div class="focus-meta">
+                    {{ nextUp.subject.name }} · {{ nextUp.level.name }} · {{ nextUp.lesson.studyTime }}
+                  </div>
+                  <p class="focus-desc">{{ nextUp.lesson.description }}</p>
+                  <button
+                    type="button"
+                    class="focus-btn"
+                    (click)="store.navigateToSubject(nextUp.subject.id, nextUp.lesson.id)"
+                  >
+                    Try Free Preview Lesson →
+                  </button>
+                }
               }
             </div>
           </div>
         </article>
       </div>
 
-      <!-- Stat Cards -->
-      <div class="stats-grid">
-        <article class="stat-card">
-          <span class="stat-label">Overall Progress</span>
-          <strong class="tabular">{{ store.overallProgressPct() }}%</strong>
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill" [style.width.%]="store.overallProgressPct()"></div>
+      @if (store.isAuthenticated()) {
+        <!-- Stat Cards (Student Workspace) -->
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span class="stat-label">Overall Progress</span>
+            <strong class="tabular">{{ store.overallProgressPct() }}%</strong>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" [style.width.%]="store.overallProgressPct()"></div>
+            </div>
+            <span class="stat-note">
+              {{ store.completedLessonsCount() }} of {{ store.totalLessonsCount() }} lessons completed
+            </span>
+          </article>
+
+          <article class="stat-card">
+            <span class="stat-label">Completed Lessons</span>
+            <strong class="tabular">{{ store.completedLessonsCount() }}/{{ store.totalLessonsCount() }}</strong>
+            <span class="stat-note">Across 5 core tracks</span>
+          </article>
+
+          <article class="stat-card">
+            <span class="stat-label">Resources Studied</span>
+            <strong class="tabular">{{ store.completedResourcesCount() }}</strong>
+            <span class="stat-note">Videos, docs &amp; visual tools</span>
+          </article>
+
+          <article class="stat-card">
+            <span class="stat-label">Exercises Solved</span>
+            <strong class="tabular">{{ store.completedExercisesCount() }}</strong>
+            <span class="stat-note">Practical coding challenges</span>
+          </article>
+        </div>
+      } @else {
+        <aside class="guest-preview-banner" aria-label="Guest Preview Notice">
+          <div class="guest-preview-copy">
+            <span class="eyebrow">Guest Preview Mode · وضع الزائر المجاني</span>
+            <h3>Explore all 5 tracks &amp; try the first lesson of each track for free</h3>
+            <p dir="auto">
+              يمكنك تصفح كل المسارات والخريطة التعليمية وفتح أول درس من كل تراك مجاناً. سجّل دخولك أو أنشئ حساب طالب مجاني لفتح باقي الدروس، حفظ تقدمك على السحابة، وإنشاء خرائطك المخصصة.
+            </p>
           </div>
-          <span class="stat-note">
-            {{ store.completedLessonsCount() }} of {{ store.totalLessonsCount() }} lessons completed
-          </span>
-        </article>
-
-        <article class="stat-card">
-          <span class="stat-label">Completed Lessons</span>
-          <strong class="tabular">{{ store.completedLessonsCount() }}/{{ store.totalLessonsCount() }}</strong>
-          <span class="stat-note">Across 5 core tracks</span>
-        </article>
-
-        <article class="stat-card">
-          <span class="stat-label">Resources Studied</span>
-          <strong class="tabular">{{ store.completedResourcesCount() }}</strong>
-          <span class="stat-note">Videos, docs &amp; visual tools</span>
-        </article>
-
-        <article class="stat-card">
-          <span class="stat-label">Exercises Solved</span>
-          <strong class="tabular">{{ store.completedExercisesCount() }}</strong>
-          <span class="stat-note">Practical coding challenges</span>
-        </article>
-      </div>
+          <div class="guest-preview-actions">
+            <a routerLink="/login" class="secondary-btn">Sign In</a>
+            <a routerLink="/register" class="primary-btn">Create Free Account</a>
+          </div>
+        </aside>
+      }
 
       <!-- Tracks & Global Quick Search -->
       <div class="section-heading">
@@ -162,7 +227,13 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
                     <span>{{ m.subject.name }} · {{ m.level.name }} · {{ m.lesson.difficulty }}</span>
                   </div>
                   <span class="tabular">
-                    {{ store.state().lessons[m.lesson.id] ? '✓ Done' : 'Open →' }}
+                    @if (store.isAuthenticated()) {
+                      {{ store.state().lessons[m.lesson.id] ? '✓ Done' : 'Open →' }}
+                    } @else if (store.isFreePreviewLesson(m.lesson.id)) {
+                      Free Preview →
+                    } @else {
+                      🔒 Student Lesson
+                    }
                   </span>
                 </button>
               }
@@ -198,21 +269,32 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
 
             <div class="path-meta">
               {{ total }} lessons · {{ subject.levels.length }} levels
-              @if (inProg) { · {{ inProg }} in progress }
-              @if (customStepsCount(subject.id); as customCount) {
-                · Custom roadmap: {{ customDoneCount(subject.id) }}/{{ customCount }}
+              @if (store.isAuthenticated()) {
+                @if (inProg) { · {{ inProg }} in progress }
+                @if (customStepsCount(subject.id); as customCount) {
+                  · Custom roadmap: {{ customDoneCount(subject.id) }}/{{ customCount }}
+                }
+              } @else {
+                · 1st lesson free preview
               }
             </div>
 
-            <div>
+            @if (store.isAuthenticated()) {
+              <div>
+                <div class="path-progress">
+                  <span>{{ done }} / {{ total }} completed</span>
+                  <strong class="tabular">{{ pct }}%</strong>
+                </div>
+                <div class="progress-track" aria-hidden="true">
+                  <div class="progress-fill" [style.width.%]="pct"></div>
+                </div>
+              </div>
+            } @else {
               <div class="path-progress">
-                <span>{{ done }} / {{ total }} completed</span>
-                <strong class="tabular">{{ pct }}%</strong>
+                <span>Preview first lesson free</span>
+                <strong>Explore →</strong>
               </div>
-              <div class="progress-track" aria-hidden="true">
-                <div class="progress-fill" [style.width.%]="pct"></div>
-              </div>
-            </div>
+            }
           </button>
         }
       </div>

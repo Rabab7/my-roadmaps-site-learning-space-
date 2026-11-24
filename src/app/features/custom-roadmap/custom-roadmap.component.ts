@@ -48,10 +48,12 @@ import { LessonCardComponent } from '../lesson-card/lesson-card.component';
           <button
             type="button"
             class="secondary-btn"
-            [attr.aria-expanded]="expanded()"
+            [attr.aria-expanded]="store.isAuthenticated() && expanded()"
             (click)="toggleExpanded()"
           >
-            @if (expanded()) {
+            @if (!store.isAuthenticated()) {
+              🔒 + Create Custom Roadmap
+            } @else if (expanded()) {
               Hide Custom Roadmap
             } @else if (hasAnyData()) {
               Open Custom Roadmap ({{ levels().length }} levels)
@@ -62,13 +64,13 @@ import { LessonCardComponent } from '../lesson-card/lesson-card.component';
         </div>
       </div>
 
-      @if (totalLessonsCount()) {
+      @if (store.isAuthenticated() && totalLessonsCount()) {
         <div class="progress-track" aria-hidden="true">
           <div class="progress-fill" [style.width.%]="progressPct()"></div>
         </div>
       }
 
-      @if (expanded()) {
+      @if (store.isAuthenticated() && expanded()) {
         <div class="custom-roadmap-body">
           <div class="custom-roadmap-toolbar">
             <div class="custom-roadmap-toolbar-left">
@@ -155,6 +157,7 @@ import { LessonCardComponent } from '../lesson-card/lesson-card.component';
           @for (lvl of levels(); track lvl.id; let lvlIdx = $index) {
             @let isCollapsed = collapsedLevels()[lvl.id];
             @let lvlDone = levelDoneCount(lvl);
+            @let lvlPct = store.getLevelProgress(lvl).pct;
 
             <section class="level-card">
               <button
@@ -168,7 +171,12 @@ import { LessonCardComponent } from '../lesson-card/lesson-card.component';
                   <p dir="auto">{{ lvl.description || 'Custom level lessons and milestones' }}</p>
                 </div>
                 <div class="level-header-right">
-                  <strong class="tabular">{{ lvlDone }}/{{ lvl.lessons.length }}</strong>
+                  <div class="level-progress-wrap">
+                    <strong class="tabular">{{ lvlDone }}/{{ lvl.lessons.length }} ({{ lvlPct }}%)</strong>
+                    <div class="level-progress-mini" aria-hidden="true">
+                      <div class="level-progress-mini-fill" [style.width.%]="lvlPct"></div>
+                    </div>
+                  </div>
                   <span class="chevron-icon" [class.rotated]="isCollapsed" aria-hidden="true">⌄</span>
                 </div>
               </button>
@@ -318,6 +326,7 @@ import { LessonCardComponent } from '../lesson-card/lesson-card.component';
                   @for (lesson of lvl.lessons; track lesson.id; let lesIdx = $index) {
                     <app-lesson-card
                       [lesson]="lesson"
+                      [focused]="store.focusLessonId() === lesson.id"
                       [customOwner]="{ kind: 'trackCustom', ownerId: subject().id, levelId: lvl.id }"
                       [canMoveUp]="lesIdx > 0"
                       [canMoveDown]="lesIdx < lvl.lessons.length - 1"
@@ -421,9 +430,36 @@ export class CustomRoadmapComponent {
         this.activeLessonLevelId.set(null);
       }
     });
+
+    effect(() => {
+      const targetId = this.store.focusLessonId();
+      if (!targetId) return;
+      const parentLevel = this.levels().find((lvl) =>
+        lvl.lessons.some((les) => les.id === targetId),
+      );
+      if (parentLevel) {
+        this.expanded.set(true);
+        if (this.collapsedLevels()[parentLevel.id]) {
+          this.collapsedLevels.update((prev) => ({ ...prev, [parentLevel.id]: false }));
+        }
+        requestAnimationFrame(() => {
+          const el = document.querySelector(`[data-lesson-card="${CSS.escape(targetId)}"]`);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      }
+    });
   }
 
   toggleExpanded(): void {
+    if (
+      !this.store.requireAuth(
+        'Sign In to Build Your Custom Roadmap',
+        `Custom roadmaps for ${this.subject().name} are saved privately to your student account.`,
+        '/dashboard',
+      )
+    ) {
+      return;
+    }
     this.expanded.update((v) => !v);
   }
 

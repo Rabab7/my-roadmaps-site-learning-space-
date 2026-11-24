@@ -198,6 +198,7 @@ const ACCENT_PRESETS = [
         @for (entry of filteredLevels(); track entry.level.id; let lvlIdx = $index) {
           @let isCollapsed = collapsedLevels()[entry.level.id];
           @let lvlDone = levelDoneCount(entry.level);
+          @let lvlPct = store.getLevelProgress(entry.level).pct;
           <section class="level-card">
             <button
               type="button"
@@ -210,7 +211,12 @@ const ACCENT_PRESETS = [
                 <p dir="auto">{{ entry.level.description }}</p>
               </div>
               <div class="level-header-right">
-                <strong class="tabular">{{ lvlDone }}/{{ entry.level.lessons.length }}</strong>
+                <div class="level-progress-wrap">
+                  <strong class="tabular">{{ lvlDone }}/{{ entry.level.lessons.length }} ({{ lvlPct }}%)</strong>
+                  <div class="level-progress-mini" aria-hidden="true">
+                    <div class="level-progress-mini-fill" [style.width.%]="lvlPct"></div>
+                  </div>
+                </div>
                 <span class="chevron-icon" [class.rotated]="isCollapsed" aria-hidden="true">⌄</span>
               </div>
             </button>

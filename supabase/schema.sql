@@ -100,6 +100,56 @@ create policy "Users can delete own custom resources"
   on public.custom_resources for delete
   using (auth.uid() = user_id);
 
+-- 3b. Personal Custom Roadmaps (tracks & per-track custom roadmaps)
+create table if not exists public.custom_roadmaps (
+  id text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  kind text not null check (kind in ('custom_track', 'track_custom')),
+  subject_id text not null default '',
+  title text not null default '',
+  short_name text not null default '',
+  icon text not null default '',
+  accent_color text not null default '#2563eb',
+  description text not null default '',
+  roadmap_url text not null default '',
+  levels jsonb not null default '[]'::jsonb,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+create index if not exists idx_custom_roadmaps_user_kind
+  on public.custom_roadmaps (user_id, kind, sort_order);
+
+revoke all on table public.custom_roadmaps from public;
+revoke all on table public.custom_roadmaps from anon;
+grant select, insert, update, delete on table public.custom_roadmaps to authenticated;
+grant all on table public.custom_roadmaps to service_role;
+
+alter table public.custom_roadmaps enable row level security;
+
+drop policy if exists "Authenticated users can view own custom roadmaps" on public.custom_roadmaps;
+create policy "Authenticated users can view own custom roadmaps"
+  on public.custom_roadmaps for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Authenticated users can insert own custom roadmaps" on public.custom_roadmaps;
+create policy "Authenticated users can insert own custom roadmaps"
+  on public.custom_roadmaps for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Authenticated users can update own custom roadmaps" on public.custom_roadmaps;
+create policy "Authenticated users can update own custom roadmaps"
+  on public.custom_roadmaps for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Authenticated users can delete own custom roadmaps" on public.custom_roadmaps;
+create policy "Authenticated users can delete own custom roadmaps"
+  on public.custom_roadmaps for delete to authenticated
+  using (auth.uid() = user_id);
+
 -- 4. Automatic updated_at timestamp trigger
 create or replace function public.handle_updated_at()
 returns trigger
@@ -119,6 +169,11 @@ create trigger set_profiles_updated_at
 drop trigger if exists set_user_progress_updated_at on public.user_progress;
 create trigger set_user_progress_updated_at
   before update on public.user_progress
+  for each row execute function public.handle_updated_at();
+
+drop trigger if exists set_custom_roadmaps_updated_at on public.custom_roadmaps;
+create trigger set_custom_roadmaps_updated_at
+  before update on public.custom_roadmaps
   for each row execute function public.handle_updated_at();
 
 -- 5. Bootstrap profile & empty progress row when a user signs up

@@ -25,10 +25,11 @@ interface CategoryGroup {
       class="lesson-card"
       [class.completed]="isCompleted()"
       [class.is-focused]="focused()"
+      [class.is-locked]="!isAccessible()"
       [attr.data-lesson-card]="lesson().id"
     >
       <div class="lesson-heading">
-        @if (!editingLesson()) {
+        @if (!editingLesson() && isAccessible()) {
           <input
             class="lesson-check"
             type="checkbox"
@@ -36,6 +37,8 @@ interface CategoryGroup {
             [attr.aria-label]="'Mark ' + lesson().title + ' as completed'"
             (change)="store.toggleLesson(lesson().id, $any($event.target).checked)"
           />
+        } @else if (!isAccessible()) {
+          <span class="lesson-lock-glyph" aria-hidden="true" title="Login required">🔒</span>
         }
 
         <div class="lesson-main">
@@ -82,7 +85,14 @@ interface CategoryGroup {
             </form>
           } @else {
             <div class="lesson-title-line">
-              <h4 dir="auto">{{ lesson().title }}</h4>
+              <div class="lesson-title-badges">
+                <h4 dir="auto">{{ lesson().title }}</h4>
+                @if (!store.isAuthenticated() && isFreePreview()) {
+                  <span class="lesson-access-badge is-free">Free Preview</span>
+                } @else if (!isAccessible()) {
+                  <span class="lesson-access-badge is-locked">Student Lesson</span>
+                }
+              </div>
               <span class="lesson-meta-line">
                 {{ lesson().difficulty }} · <span class="tabular">{{ lesson().studyTime }}</span>
               </span>
@@ -91,9 +101,9 @@ interface CategoryGroup {
 
             <div class="lesson-status-bar">
               <div>
-                @if (status() === 'completed') {
+                @if (isAccessible() && status() === 'completed') {
                   <div class="lesson-status-line is-done">✓ Lesson completed</div>
-                } @else if (status() === 'in-progress') {
+                } @else if (isAccessible() && status() === 'in-progress') {
                   <div class="lesson-status-line is-active">◐ In progress</div>
                 }
               </div>
@@ -141,6 +151,7 @@ interface CategoryGroup {
         </div>
       </div>
 
+      @if (isAccessible()) {
       <div class="lesson-details">
         <details
           class="lesson-accordion"
@@ -774,6 +785,19 @@ interface CategoryGroup {
           }
         </details>
       </div>
+      } @else {
+        <div class="locked-lesson-cta">
+          <div class="locked-lesson-copy">
+            <strong>Full lesson resources, checklists &amp; practice exercises are locked for Guests</strong>
+            <span dir="auto">
+              سجّل دخولك أو أنشئ حساب طالب مجاني لفتح أهداف الدرس، المصادر العربية والإنجليزية، والتمارين العملية وحفظ تقدمك.
+            </span>
+          </div>
+          <button type="button" class="primary-btn" (click)="promptUnlock()">
+            Unlock Lesson →
+          </button>
+        </div>
+      }
     </article>
   `,
 })
@@ -850,9 +874,19 @@ export class LessonCardComponent {
     });
   }
 
+  readonly isAccessible = computed(() => this.store.canViewLesson(this.lesson().id));
+  readonly isFreePreview = computed(() => this.store.isFreePreviewLesson(this.lesson().id));
   readonly isCompleted = computed(() => Boolean(this.store.state().lessons[this.lesson().id]));
   readonly status = computed(() => this.store.getLessonStatus(this.lesson()));
   readonly mainResources = computed(() => this.store.getLessonMainResources(this.lesson()));
+
+  promptUnlock(): void {
+    this.store.requireAuth(
+      `Unlock "${this.lesson().title}"`,
+      'Guests can preview the first lesson of each track for free. Sign in or create a free student account to unlock this lesson and save your progress.',
+      '/dashboard',
+    );
+  }
 
   readonly arabicMainGroups = computed<CategoryGroup[]>(() =>
     this.groupMainByCategory(this.mainResources().ar),

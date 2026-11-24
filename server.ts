@@ -1,10 +1,23 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
-import { buildPublicConfig } from './api/public-config';
+if (fs.existsSync(path.resolve(process.cwd(), '.env.local'))) {
+  dotenv.config({ path: '.env.local' });
+}
+if (fs.existsSync(path.resolve(process.cwd(), '.env'))) {
+  dotenv.config();
+}
+
+import publicConfigHandler from './api/public-config';
+import registerHandler from './api/auth/register';
+import adminSessionHandler from './api/admin/session';
+import adminOverviewHandler from './api/admin/overview';
+import adminStudentsHandler from './api/admin/students';
+import adminSettingsHandler from './api/admin/settings';
+import adminAuditLogsHandler from './api/admin/audit-logs';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -12,7 +25,14 @@ const HOST = '0.0.0.0';
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+// Let /api/* handlers parse and validate request streams via readJsonBody() for exact parity with Vercel Serverless
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    next();
+    return;
+  }
+  express.json({ limit: '1mb' })(req, res, next);
+});
 
 // Local Express mirrors the Vercel Serverless Functions in /api/* for dev & preview
 app.get('/api/health', (_req, res) => {
@@ -25,10 +45,32 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/public-config', (_req, res) => {
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'no-store');
-  res.json(buildPublicConfig());
+app.all('/api/public-config', (req, res) => {
+  void publicConfigHandler(req, res);
+});
+
+app.all('/api/auth/register', (req, res) => {
+  void registerHandler(req, res);
+});
+
+app.all('/api/admin/session', (req, res) => {
+  void adminSessionHandler(req, res);
+});
+
+app.all('/api/admin/overview', (req, res) => {
+  void adminOverviewHandler(req, res);
+});
+
+app.all('/api/admin/students', (req, res) => {
+  void adminStudentsHandler(req, res);
+});
+
+app.all('/api/admin/settings', (req, res) => {
+  void adminSettingsHandler(req, res);
+});
+
+app.all('/api/admin/audit-logs', (req, res) => {
+  void adminAuditLogsHandler(req, res);
 });
 
 // Ensure Angular 21 bundle exists before serving
@@ -50,8 +92,17 @@ app.use(
   }),
 );
 
-// SPA fallback route for Angular Router
-app.get('*', (_req, res) => {
+// Return explicit 404 JSON for unknown /api/* endpoints
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// SPA fallback route for Angular Router (skip file requests with extensions)
+app.get('*', (req, res) => {
+  if (path.extname(req.path)) {
+    res.status(404).type('text/plain').send('Not Found');
+    return;
+  }
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(indexFile);
 });

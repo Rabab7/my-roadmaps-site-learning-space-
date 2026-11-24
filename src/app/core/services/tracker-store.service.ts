@@ -1,5 +1,11 @@
 import { DOCUMENT } from '@angular/common';
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import {
+  buildFreePreviewLessonIds,
+  canAccessLesson,
+  isLessonFreeForGuest,
+} from '../config/access-policy';
 import {
   MILESTONES,
   OTHER_CATEGORY_ORDER,
@@ -7,13 +13,16 @@ import {
   getOtherResourceSuggestions,
 } from '../data/curriculum.data';
 import type {
+  AuthPromptState,
   ConfirmDialogState,
   CustomResource,
   CustomRoadmapOwner,
   CustomTrackRoadmap,
   DashboardCustomTrack,
   ExerciseItem,
+  LastStudiedEntry,
   LearningTrackerState,
+  LegacyMigrationPromptState,
   LessonDifficulty,
   LessonItem,
   LessonStatus,
@@ -33,17 +42,34 @@ import { SupabaseService, type CloudProgressPayload } from './supabase.service';
 
 export const STORAGE_KEY = 'learningTracker_v2';
 export const RECOVERY_KEY = `${STORAGE_KEY}_recovery`;
+const LEGACY_CLAIMED_KEY = `${STORAGE_KEY}_migrated_by`;
+const GUEST_THEME_KEY = 'learningSpace_guest_theme';
 export const INTRO_DURATION_MS = 7000;
+
+export interface ContinueLearningTarget {
+  subjectId: string;
+  subjectName: string;
+  level: LevelItem;
+  lesson: LessonItem;
+  kind: 'official' | 'customTrack' | 'trackCustom';
+  source: 'last-studied' | 'in-progress' | 'recommended';
+  updatedAt?: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class TrackerStoreService {
   private readonly doc = inject(DOCUMENT);
+  private readonly router = inject(Router);
   readonly supabase = inject(SupabaseService);
 
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
   private introTimer: ReturnType<typeof setTimeout> | null = null;
   private toastCounter = 0;
   private confirmResolver: ((result: boolean) => void) | null = null;
+  private activeSessionUserId: string | null = null;
+  private pendingProgressSync = false;
+  private pendingRoadmapsSync = false;
+  private lastLegacyCandidateRaw: LearningTrackerState | null = null;
 
   readonly subjects = SUBJECTS;
   readonly milestones = MILESTONES;
@@ -62,13 +88,32 @@ export class TrackerStoreService {
   readonly introLeaving = signal(false);
   readonly introRunKey = signal(0);
 
-  // Toast & Accessible Confirmation Dialog State
+  // Toast, Confirmation & Auth Prompt Dialog State
   readonly toasts = signal<ToastMessage[]>([]);
   readonly confirmDialog = signal<ConfirmDialogState>({
     open: false,
     title: '',
     message: '',
     confirmLabel: 'Confirm',
+  });
+  readonly authPrompt = signal<AuthPromptState>({
+    open: false,
+    title: '',
+    message: '',
+    returnUrl: '/dashboard',
+  });
+  readonly legacyMigrationPrompt = signal<LegacyMigrationPromptState>({
+    open: false,
+    lessonsCount: 0,
+    customTracksCount: 0,
+    customResourcesCount: 0,
+  });
+
+  // Auth & Access Computed Flags
+  readonly isAuthenticated = computed(() => Boolean(this.supabase.user()));
+  readonly guestPreviewLessonIds = computed(() => {
+    const cfg = this.supabase.guestPreviewMode();
+    return buildFreePreviewLessonIds(cfg.freeLessonsPerTrack, cfg.enabled);
   });
 
   // Computed Aggregates
@@ -125,11 +170,10 @@ export class TrackerStoreService {
   readonly activeSubject = computed<SubjectItem | null>(() => {
     const view = this.activeView();
     if (view === 'dashboard') return null;
-    return (
-      this.subjects.find((s) => s.id === view) ??
-      this.state().customTracks.find((t) => t.id === view) ??
-      null
-    );
+    const builtIn = this.subjects.find((s) => s.id === view);
+    if (builtIn) return builtIn;
+    if (!this.isAuthenticated()) return null;
+    return this.state().customTracks.find((t) => t.id === view) ?? null;
   });
 
   readonly nextRecommendedLesson = computed<{
@@ -150,6 +194,128 @@ export class TrackerStoreService {
     return null;
   });
 
+  readonly combinedLearningStats = computed(() => {
+    const state = this.state();
+    const officialCounts = this.getLevelsStatusCounts(this.subjects.flatMap((s) => s.levels));
+
+    let customLevels: LevelItem[] = state.customTracks.flatMap((t) => t.levels);
+    const customRoadmapsList = Object.values(state.customRoadmaps).filter(
+      (rm): rm is CustomTrackRoadmap => Boolean(rm),
+    );
+    customLevels = customLevels.concat(customRoadmapsList.flatMap((rm) => rm.levels));
+
+    const customCounts = this.getLevelsStatusCounts(customLevels);
+    const totalLessons = officialCounts.total + customCounts.total;
+    const completedLessons = officialCounts.done + customCounts.done;
+    const inProgressLessons = officialCounts.inProgress + customCounts.inProgress;
+    const notStartedLessons = officialCounts.notStarted + customCounts.notStarted;
+    const overallPct = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0;
+
+    return {
+      totalLessons,
+      completedLessons,
+      inProgressLessons,
+      notStartedLessons,
+      overallPct,
+      officialTotal: officialCounts.total,
+      officialCompleted: officialCounts.done,
+      customTotal: customCounts.total,
+      customCompleted: customCounts.done,
+      customRoadmapsCount:
+        state.customTracks.length +
+        customRoadmapsList.filter((rm) => rm.levels.length > 0 || Boolean(rm.title)).length,
+    };
+  });
+
+  readonly continueLearningTarget = computed<ContinueLearningTarget | null>(() => {
+    const state = this.state();
+    if (this.isAuthenticated() && state.lastStudied?.lessonId) {
+      const resolved = this.findLessonLocation(
+        state.lastStudied.lessonId,
+        state.lastStudied.subjectId,
+      );
+      if (resolved) {
+        return {
+          ...resolved,
+          source: 'last-studied',
+          updatedAt: state.lastStudied.updatedAt,
+        };
+      }
+    }
+
+    if (this.isAuthenticated()) {
+      for (const subject of [...this.subjects, ...state.customTracks]) {
+        for (const level of subject.levels) {
+          for (const lesson of level.lessons) {
+            if (this.getLessonStatus(lesson) === 'in-progress') {
+              return {
+                subjectId: subject.id,
+                subjectName: subject.name,
+                level,
+                lesson,
+                kind: subject.isCustom ? 'customTrack' : 'official',
+                source: 'in-progress',
+              };
+            }
+          }
+        }
+      }
+
+      for (const subject of this.subjects) {
+        const rm = state.customRoadmaps[subject.id as SubjectId];
+        if (!rm) continue;
+        for (const level of rm.levels) {
+          for (const lesson of level.lessons) {
+            if (this.getLessonStatus(lesson) === 'in-progress') {
+              return {
+                subjectId: subject.id,
+                subjectName: rm.title || `${subject.name} (Custom Roadmap)`,
+                level,
+                lesson,
+                kind: 'trackCustom',
+                source: 'in-progress',
+              };
+            }
+          }
+        }
+      }
+    }
+
+    const nextOfficial = this.nextRecommendedLesson();
+    if (nextOfficial) {
+      return {
+        subjectId: nextOfficial.subject.id,
+        subjectName: nextOfficial.subject.name,
+        level: nextOfficial.level,
+        lesson: nextOfficial.lesson,
+        kind: 'official',
+        source: 'recommended',
+      };
+    }
+
+    if (this.isAuthenticated()) {
+      const lessonsMap = state.lessons;
+      for (const track of state.customTracks) {
+        for (const level of track.levels) {
+          for (const lesson of level.lessons) {
+            if (!lessonsMap[lesson.id]) {
+              return {
+                subjectId: track.id,
+                subjectName: track.name,
+                level,
+                lesson,
+                kind: 'customTrack',
+                source: 'recommended',
+              };
+            }
+          }
+        }
+      }
+    }
+
+    return null;
+  });
+
   readonly milestoneStatuses = computed(() =>
     this.milestones.map((m) => ({
       milestone: m,
@@ -158,101 +324,427 @@ export class TrackerStoreService {
   );
 
   constructor() {
-    this.loadFromLocalStorage();
-    this.applyTheme(this.state().theme);
+    this.applyGuestTheme();
     this.initIntro();
+    this.initMultiTabListener();
     this.initCloudSync();
   }
 
-  private async initCloudSync(): Promise<void> {
-    this.supabase.onAuthChange(async (user) => {
-      if (!user) return;
-      const cloud = await this.supabase.fetchCloudProgress(user.id);
-      if (cloud) {
-        this.mergeOrApplyCloudState(user.id, cloud);
-      }
-    });
-    await this.supabase.initialize();
+  // ============================================
+  // CENTRALIZED ACCESS CHECKS & AUTH PROMPTS
+  // ============================================
+
+  canViewLesson(lessonId: string): boolean {
+    return canAccessLesson(lessonId, this.isAuthenticated(), this.guestPreviewLessonIds());
   }
 
-  private mergeOrApplyCloudState(userId: string, cloud: CloudProgressPayload): void {
-    const local = this.state();
-    const cloudCount =
-      Object.values(cloud.lessons).filter(Boolean).length +
-      Object.values(cloud.resources).filter(Boolean).length +
-      Object.values(cloud.exercises).filter(Boolean).length +
-      Object.values(cloud.checklists).filter(Boolean).length +
-      Object.values(cloud.customResources).reduce((acc, arr) => acc + arr.length, 0);
+  isFreePreviewLesson(lessonId: string): boolean {
+    return isLessonFreeForGuest(lessonId, this.guestPreviewLessonIds());
+  }
 
-    const localCount =
-      Object.values(local.lessons).filter(Boolean).length +
-      Object.values(local.resources).filter(Boolean).length +
-      Object.values(local.exercises).filter(Boolean).length +
-      Object.values(local.checklists).filter(Boolean).length +
-      Object.values(local.customResources).reduce((acc, arr) => acc + arr.length, 0);
+  requireAuth(
+    title = 'Sign In to Unlock Full Access',
+    message = 'Create a free student account or sign in to access all lessons, save your progress, and sync custom roadmaps across devices.',
+    returnUrl = '/dashboard',
+  ): boolean {
+    if (this.isAuthenticated()) return true;
+    this.authPrompt.set({
+      open: true,
+      title,
+      message,
+      returnUrl,
+    });
+    return false;
+  }
 
-    // Preserve local progress by union-merging with cloud when local data exists
-    if (localCount > 0 && cloudCount === 0) {
-      void this.pushLocalToCloud(userId, local);
-      this.showToast('Synced your local progress to your Supabase account.', 'success');
+  closeAuthPrompt(): void {
+    this.authPrompt.update((prev) => ({ ...prev, open: false }));
+  }
+
+  // ============================================
+  // CLOUD SYNC & USER-ISOLATED STORAGE
+  // ============================================
+
+  private userStorageKey(userId: string): string {
+    return `${STORAGE_KEY}_user_${userId}`;
+  }
+
+  private userDirtyKey(userId: string): string {
+    return `${STORAGE_KEY}_dirty_${userId}`;
+  }
+
+  private initCloudSync(): void {
+    this.supabase.onAuthChange(async (user) => {
+      if (!user) {
+        this.clearSessionStateForGuest();
+        return;
+      }
+
+      const switchedAccount = this.activeSessionUserId !== user.id;
+      if (switchedAccount) {
+        if (this.syncTimer) {
+          clearTimeout(this.syncTimer);
+          this.syncTimer = null;
+        }
+        this.pendingProgressSync = false;
+        this.pendingRoadmapsSync = false;
+        this.activeSessionUserId = user.id;
+        this.loadUserLocalCache(user.id);
+        this.applyTheme(this.state().theme);
+      }
+
+      const cloud = await this.supabase.fetchCloudProgress(user.id);
+      // Verify the user didn't sign out or switch while request was in flight
+      if (this.activeSessionUserId !== user.id) return;
+
+      if (cloud) {
+        this.applyCloudStateSafely(user.id, cloud);
+        this.checkLegacyMigrationOffer(user.id, cloud);
+      }
+    });
+
+    void this.supabase.initialize();
+  }
+
+  private clearSessionStateForGuest(): void {
+    if (this.syncTimer) {
+      clearTimeout(this.syncTimer);
+      this.syncTimer = null;
+    }
+    this.activeSessionUserId = null;
+    this.pendingProgressSync = false;
+    this.pendingRoadmapsSync = false;
+    this.lastLegacyCandidateRaw = null;
+    this.legacyMigrationPrompt.set({
+      open: false,
+      lessonsCount: 0,
+      customTracksCount: 0,
+      customResourcesCount: 0,
+    });
+
+    const empty = this.createEmptyState();
+    empty.theme = this.readGuestTheme();
+    this.state.set(empty);
+    this.applyTheme(empty.theme);
+
+    // If viewing a private custom track, return to public dashboard view
+    const view = this.activeView();
+    if (view !== 'dashboard' && !this.subjects.some((s) => s.id === view)) {
+      this.activeView.set('dashboard');
+      this.focusLessonId.set(null);
+    }
+  }
+
+  private initMultiTabListener(): void {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('storage', (ev) => {
+      const uid = this.activeSessionUserId;
+      if (uid && ev.key === this.userStorageKey(uid)) {
+        this.loadUserLocalCache(uid);
+        this.applyTheme(this.state().theme);
+      }
+      // React to another tab signing out or switching Supabase auth session
+      if (ev.key && ev.key.startsWith('sb-') && ev.key.endsWith('-auth-token')) {
+        void this.supabase.refreshConfig();
+      }
+    });
+  }
+
+  private loadUserLocalCache(userId: string): void {
+    try {
+      const raw = localStorage.getItem(this.userStorageKey(userId));
+      if (!raw) {
+        const empty = this.createEmptyState();
+        this.state.set(empty);
+        return;
+      }
+      const parsed = JSON.parse(raw) as Partial<LearningTrackerState>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Saved user state is not an object.');
+      }
+      this.hadCorruptedData.set(false);
+      this.state.set(this.normalizeState(parsed));
+    } catch (err) {
+      console.error('Failed to parse user cached progress:', err);
+      this.hadCorruptedData.set(true);
+      this.state.set(this.createEmptyState());
+    }
+  }
+
+  private persistUserCache(userId: string, snapshot: LearningTrackerState): void {
+    try {
+      localStorage.setItem(this.userStorageKey(userId), JSON.stringify(snapshot));
+    } catch (err) {
+      console.error('Could not persist user cache:', err);
+      this.showToast('Could not cache progress locally. Check browser storage space.', 'error');
+    }
+  }
+
+  private readDirtyFlags(userId: string): { progress: boolean; roadmaps: boolean } {
+    try {
+      const raw = localStorage.getItem(this.userDirtyKey(userId));
+      if (!raw) return { progress: false, roadmaps: false };
+      const parsed = JSON.parse(raw) as { progress?: boolean; roadmaps?: boolean };
+      return {
+        progress: Boolean(parsed?.progress),
+        roadmaps: Boolean(parsed?.roadmaps),
+      };
+    } catch {
+      return { progress: false, roadmaps: false };
+    }
+  }
+
+  private setDirtyFlags(userId: string, progress: boolean, roadmaps: boolean): void {
+    try {
+      if (!progress && !roadmaps) {
+        localStorage.removeItem(this.userDirtyKey(userId));
+      } else {
+        localStorage.setItem(this.userDirtyKey(userId), JSON.stringify({ progress, roadmaps }));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private applyCloudStateSafely(userId: string, cloud: CloudProgressPayload): void {
+    const dirty = this.readDirtyFlags(userId);
+    const localForThisUser = this.state();
+
+    if (!dirty.progress && !dirty.roadmaps) {
+      // Cloud is strictly authoritative — never merge stale local data or overwrite cloud
+      const resolvedLastStudied = this.supabase.lastStudiedColumnsReady()
+        ? (cloud.lastStudied ?? null)
+        : (cloud.lastStudied ?? localForThisUser.lastStudied ?? null);
+
+      const authoritative = this.normalizeState({
+        lessons: cloud.lessons,
+        resources: cloud.resources,
+        exercises: cloud.exercises,
+        checklists: cloud.checklists,
+        customResources: cloud.customResources,
+        customRoadmaps: cloud.customRoadmapsLoaded ? cloud.customRoadmaps : localForThisUser.customRoadmaps,
+        customTracks: cloud.customRoadmapsLoaded ? cloud.customTracks : localForThisUser.customTracks,
+        lastStudied: resolvedLastStudied,
+        theme: cloud.theme,
+      });
+
+      this.state.set(authoritative);
+      this.applyTheme(authoritative.theme);
+      this.persistUserCache(userId, authoritative);
       return;
     }
 
-    const mergedCustom: Record<string, CustomResource[]> = { ...cloud.customResources };
-    Object.entries(local.customResources).forEach(([lessonId, items]) => {
-      const existing = mergedCustom[lessonId] || [];
+    // Only merge offline changes queued by THIS exact userId
+    const mergedCustomResources: Record<string, CustomResource[]> = { ...cloud.customResources };
+    Object.entries(localForThisUser.customResources).forEach(([lessonId, items]) => {
+      const existing = mergedCustomResources[lessonId] || [];
       const seenIds = new Set(existing.map((c) => c.id));
       items.forEach((c) => {
         if (!seenIds.has(c.id)) existing.push(c);
       });
-      if (existing.length) mergedCustom[lessonId] = existing;
+      if (existing.length) mergedCustomResources[lessonId] = existing;
     });
 
-    const merged: LearningTrackerState = this.normalizeState({
-      lessons: { ...local.lessons, ...cloud.lessons },
-      resources: { ...local.resources, ...cloud.resources },
-      exercises: { ...local.exercises, ...cloud.exercises },
-      checklists: { ...local.checklists, ...cloud.checklists },
-      customResources: mergedCustom,
-      customRoadmaps: local.customRoadmaps,
-      customTracks: local.customTracks,
-      theme: cloudCount > 0 ? cloud.theme : local.theme,
+    const mergedTracks = [...cloud.customTracks];
+    const seenTrackIds = new Set(mergedTracks.map((t) => t.id));
+    localForThisUser.customTracks.forEach((t) => {
+      if (!seenTrackIds.has(t.id)) mergedTracks.push(t);
+    });
+
+    const mergedTrackRoadmaps: Partial<Record<SubjectId, CustomTrackRoadmap>> = {
+      ...cloud.customRoadmaps,
+      ...(dirty.roadmaps ? localForThisUser.customRoadmaps : {}),
+    };
+
+    const merged = this.normalizeState({
+      lessons: { ...cloud.lessons, ...(dirty.progress ? localForThisUser.lessons : {}) },
+      resources: { ...cloud.resources, ...(dirty.progress ? localForThisUser.resources : {}) },
+      exercises: { ...cloud.exercises, ...(dirty.progress ? localForThisUser.exercises : {}) },
+      checklists: { ...cloud.checklists, ...(dirty.progress ? localForThisUser.checklists : {}) },
+      customResources: mergedCustomResources,
+      customRoadmaps: mergedTrackRoadmaps,
+      customTracks: mergedTracks,
+      lastStudied: dirty.progress
+        ? (localForThisUser.lastStudied ?? cloud.lastStudied ?? null)
+        : (cloud.lastStudied ?? localForThisUser.lastStudied ?? null),
+      theme: dirty.progress ? localForThisUser.theme : cloud.theme,
     });
 
     this.state.set(merged);
     this.applyTheme(merged.theme);
-    this.persistToLocalStorage(merged);
+    this.persistUserCache(userId, merged);
+
+    void this.pushAllForUser(userId, merged).then((ok) => {
+      if (ok) {
+        this.setDirtyFlags(userId, false, false);
+      }
+    });
+  }
+
+  private checkLegacyMigrationOffer(userId: string, cloud: CloudProgressPayload): void {
+    try {
+      const alreadyClaimedBy = localStorage.getItem(LEGACY_CLAIMED_KEY);
+      if (alreadyClaimedBy) return;
+
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+
+      const parsed = JSON.parse(raw) as Partial<LearningTrackerState>;
+      const legacy = this.normalizeState(parsed);
+
+      const lessonsCount = Object.values(legacy.lessons).filter(Boolean).length;
+      const customTracksCount =
+        legacy.customTracks.length + Object.keys(legacy.customRoadmaps).length;
+      const customResourcesCount = Object.values(legacy.customResources).reduce(
+        (sum, arr) => sum + arr.length,
+        0,
+      );
+
+      if (lessonsCount === 0 && customTracksCount === 0 && customResourcesCount === 0) {
+        return;
+      }
+
+      // Only prompt if cloud doesn't already have the exact same state or is fresh
+      const cloudHasAny =
+        Object.values(cloud.lessons).filter(Boolean).length > 0 ||
+        cloud.customTracks.length > 0 ||
+        Object.keys(cloud.customRoadmaps).length > 0;
+
+      if (!cloudHasAny || customTracksCount > 0) {
+        this.lastLegacyCandidateRaw = legacy;
+        this.legacyMigrationPrompt.set({
+          open: true,
+          lessonsCount,
+          customTracksCount,
+          customResourcesCount,
+        });
+      }
+    } catch {
+      // Ignore malformed legacy storage
+    }
+  }
+
+  async resolveLegacyMigration(importToAccount: boolean): Promise<void> {
+    const user = this.supabase.user();
+    this.legacyMigrationPrompt.update((p) => ({ ...p, open: false }));
+
+    if (!user) return;
+
+    if (!importToAccount || !this.lastLegacyCandidateRaw) {
+      try {
+        localStorage.setItem(LEGACY_CLAIMED_KEY, `skipped:${user.id}`);
+      } catch {
+        // ignore
+      }
+      this.lastLegacyCandidateRaw = null;
+      return;
+    }
+
+    const legacy = this.lastLegacyCandidateRaw;
+    this.lastLegacyCandidateRaw = null;
+
+    const current = this.state();
+    const mergedCustomRes: Record<string, CustomResource[]> = { ...current.customResources };
+    Object.entries(legacy.customResources).forEach(([lid, list]) => {
+      const target = [...(mergedCustomRes[lid] || [])];
+      const seen = new Set(target.map((x) => x.id));
+      list.forEach((item) => {
+        if (!seen.has(item.id)) target.push(item);
+      });
+      if (target.length) mergedCustomRes[lid] = target;
+    });
+
+    const mergedTracks = [...current.customTracks];
+    const seenTrackIds = new Set(mergedTracks.map((t) => t.id));
+    legacy.customTracks.forEach((t) => {
+      if (!seenTrackIds.has(t.id)) mergedTracks.push(t);
+    });
+
+    const merged = this.normalizeState({
+      lessons: { ...legacy.lessons, ...current.lessons },
+      resources: { ...legacy.resources, ...current.resources },
+      exercises: { ...legacy.exercises, ...current.exercises },
+      checklists: { ...legacy.checklists, ...current.checklists },
+      customResources: mergedCustomRes,
+      customRoadmaps: { ...legacy.customRoadmaps, ...current.customRoadmaps },
+      customTracks: mergedTracks,
+      theme: current.theme,
+    });
+
+    this.state.set(merged);
+    this.persistUserCache(user.id, merged);
+
+    const ok = await this.pushAllForUser(user.id, merged);
+    try {
+      localStorage.setItem(LEGACY_CLAIMED_KEY, user.id);
+      // Clear legacy global key so it can never be offered to another account
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+
+    if (ok) {
+      this.showToast('Legacy browser progress and custom roadmaps imported to your account.', 'success');
+    } else {
+      this.setDirtyFlags(user.id, true, true);
+      this.showToast('Imported locally — will sync to Supabase when connection succeeds.', 'default');
+    }
   }
 
   async syncNowToCloud(): Promise<void> {
     const user = this.supabase.user();
     if (!user) return;
-    const ok = await this.pushLocalToCloud(user.id, this.state());
+    const ok = await this.pushAllForUser(user.id, this.state());
     if (ok) {
-      this.showToast('All local progress synced to Supabase!', 'success');
+      this.setDirtyFlags(user.id, false, false);
+      this.showToast('All student progress and custom roadmaps synced!', 'success');
     } else {
-      this.showToast('Cloud sync failed. Check your connection or Supabase RLS setup.', 'error');
+      this.showToast('Cloud sync failed. Retry when online.', 'error');
     }
   }
 
-  private async pushLocalToCloud(userId: string, snapshot: LearningTrackerState): Promise<boolean> {
+  async retryCloudSync(): Promise<void> {
+    await this.syncNowToCloud();
+  }
+
+  private async pushAllForUser(userId: string, snapshot: LearningTrackerState): Promise<boolean> {
     const [okProgress, okCustom] = await Promise.all([
       this.supabase.upsertCloudProgress(userId, snapshot),
       this.supabase.syncAllCustomResources(userId, snapshot.customResources),
     ]);
-    return okProgress && okCustom;
+    let okRoadmaps = true;
+    if (this.supabase.customRoadmapsTableReady()) {
+      okRoadmaps = await this.supabase.syncAllCustomRoadmaps(
+        userId,
+        snapshot.customRoadmaps,
+        snapshot.customTracks,
+      );
+    }
+    return okProgress && okCustom && okRoadmaps;
   }
 
   // ============================================
-  // INTRO SCENE (7s default, Skip & Replay)
+  // INTRO SCENE (7s default)
   // ============================================
 
   private initIntro(): void {
-    if (
-      typeof window !== 'undefined' &&
-      (window.location.pathname.startsWith('/supabase') || window.location.pathname.startsWith('/cloud'))
-    ) {
-      return;
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname;
+      if (
+        path.startsWith('/supabase') ||
+        path.startsWith('/cloud') ||
+        path.startsWith('/login') ||
+        path.startsWith('/register') ||
+        path.startsWith('/forgot-password') ||
+        path.startsWith('/reset-password') ||
+        path.startsWith('/admin') ||
+        path.startsWith('/unauthorized') ||
+        path.startsWith('/my-roadmaps') ||
+        path.startsWith('/my-learning') ||
+        path.startsWith('/profile')
+      ) {
+        return;
+      }
     }
     try {
       const seen = sessionStorage.getItem('learningSpaceIntroSeen') === '1';
@@ -304,18 +796,71 @@ export class TrackerStoreService {
   // NAVIGATION & THEME
   // ============================================
 
+  displayStudentName(): string {
+    const profileName = this.supabase.profile()?.fullName?.trim();
+    if (profileName) return profileName;
+    const metaName = this.supabase.user()?.user_metadata?.['full_name'];
+    if (typeof metaName === 'string' && metaName.trim()) return metaName.trim();
+    const email = this.supabase.user()?.email || 'Student';
+    return email.split('@')[0];
+  }
+
+  studentInitials(): string {
+    const name = this.displayStudentName().trim();
+    const parts = name
+      .replace(/[^a-zA-Z0-9\u0600-\u06FF ]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return (parts[0]?.slice(0, 2) || 'ST').toUpperCase();
+  }
+
   navigateToDashboard(): void {
     this.activeView.set('dashboard');
     this.focusLessonId.set(null);
     this.mobileMenuOpen.set(false);
-    this.scrollToTop();
+    const currentPath = this.router.url.split('?')[0];
+    if (currentPath !== '/' && currentPath !== '/dashboard') {
+      void this.router.navigateByUrl(this.isAuthenticated() ? '/dashboard' : '/');
+    } else {
+      this.scrollToTop();
+    }
   }
 
   navigateToSubject(subjectId: string, lessonId: string | null = null): void {
+    const isCustomTrack = !this.subjects.some((s) => s.id === subjectId);
+    if (isCustomTrack && !this.isAuthenticated()) {
+      this.requireAuth(
+        'Sign In to Open Custom Roadmaps',
+        'Custom roadmaps are private to your student account. Sign in or create a free account to access them.',
+        '/dashboard',
+      );
+      return;
+    }
+
+    if (lessonId && !this.canViewLesson(lessonId)) {
+      this.requireAuth(
+        'Sign In to Unlock This Lesson',
+        'Guests can preview the first lesson of each track for free. Create a free student account or sign in to unlock every lesson and save your progress.',
+        '/dashboard',
+      );
+      return;
+    }
+
     this.activeView.set(subjectId);
     this.focusLessonId.set(lessonId);
     this.mobileMenuOpen.set(false);
-    if (!lessonId) {
+
+    if (lessonId && this.isAuthenticated()) {
+      this.recordLastStudiedByLessonId(lessonId, subjectId);
+    }
+
+    const currentPath = this.router.url.split('?')[0];
+    if (currentPath !== '/' && currentPath !== '/dashboard') {
+      void this.router.navigateByUrl(this.isAuthenticated() ? '/dashboard' : '/');
+    } else if (!lessonId) {
       this.scrollToTop();
     }
   }
@@ -326,9 +871,36 @@ export class TrackerStoreService {
 
   toggleTheme(): void {
     const nextTheme: ThemeMode = this.state().theme === 'dark' ? 'light' : 'dark';
-    this.updateState((s) => ({ ...s, theme: nextTheme }));
+    if (!this.isAuthenticated()) {
+      // Guest theme preference stays purely visual and isolated from any student state
+      this.state.update((s) => ({ ...s, theme: nextTheme }));
+      this.applyTheme(nextTheme);
+      try {
+        localStorage.setItem(GUEST_THEME_KEY, nextTheme);
+      } catch {
+        // ignore
+      }
+      this.showToast(`Switched to ${nextTheme} mode.`);
+      return;
+    }
+
+    this.updateState((s) => ({ ...s, theme: nextTheme }), 'progress');
     this.applyTheme(nextTheme);
     this.showToast(`Switched to ${nextTheme} mode.`);
+  }
+
+  private readGuestTheme(): ThemeMode {
+    try {
+      return localStorage.getItem(GUEST_THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  private applyGuestTheme(): void {
+    const theme = this.readGuestTheme();
+    this.state.update((s) => ({ ...s, theme }));
+    this.applyTheme(theme);
   }
 
   private applyTheme(theme: ThemeMode): void {
@@ -367,6 +939,185 @@ export class TrackerStoreService {
     return subject.levels
       .flatMap((l) => l.lessons)
       .filter((l) => this.getLessonStatus(l) === 'in-progress').length;
+  }
+
+  getLevelProgress(level: LevelItem): {
+    done: number;
+    inProgress: number;
+    notStarted: number;
+    total: number;
+    pct: number;
+  } {
+    const total = level.lessons.length;
+    let done = 0;
+    let inProgress = 0;
+    for (const lesson of level.lessons) {
+      const st = this.getLessonStatus(lesson);
+      if (st === 'completed') done++;
+      else if (st === 'in-progress') inProgress++;
+    }
+    const notStarted = Math.max(0, total - done - inProgress);
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return { done, inProgress, notStarted, total, pct };
+  }
+
+  getLevelsStatusCounts(levels: LevelItem[]): {
+    done: number;
+    inProgress: number;
+    notStarted: number;
+    total: number;
+    pct: number;
+  } {
+    let total = 0;
+    let done = 0;
+    let inProgress = 0;
+    for (const level of levels) {
+      const counts = this.getLevelProgress(level);
+      total += counts.total;
+      done += counts.done;
+      inProgress += counts.inProgress;
+    }
+    const notStarted = Math.max(0, total - done - inProgress);
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return { done, inProgress, notStarted, total, pct };
+  }
+
+  getRoadmapContinueLesson(
+    kind: 'official' | 'customTrack' | 'trackCustom',
+    ownerId: string,
+    levels: LevelItem[],
+  ): {
+    level: LevelItem;
+    lesson: LessonItem;
+    isLastStudied: boolean;
+    isInProgress: boolean;
+    updatedAt?: string;
+  } | null {
+    const last = this.state().lastStudied;
+    if (last && last.subjectId === ownerId && last.kind === kind) {
+      for (const level of levels) {
+        const match = level.lessons.find((les) => les.id === last.lessonId);
+        if (match) {
+          return {
+            level,
+            lesson: match,
+            isLastStudied: true,
+            isInProgress: this.getLessonStatus(match) === 'in-progress',
+            updatedAt: last.updatedAt,
+          };
+        }
+      }
+    }
+
+    for (const level of levels) {
+      for (const lesson of level.lessons) {
+        if (this.getLessonStatus(lesson) === 'in-progress') {
+          return { level, lesson, isLastStudied: false, isInProgress: true };
+        }
+      }
+    }
+
+    for (const level of levels) {
+      for (const lesson of level.lessons) {
+        if (this.getLessonStatus(lesson) !== 'completed') {
+          return { level, lesson, isLastStudied: false, isInProgress: false };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private findLessonLocation(
+    lessonId: string,
+    preferredSubjectId?: string,
+  ): Omit<ContinueLearningTarget, 'source' | 'updatedAt'> | null {
+    const state = this.state();
+
+    const searchSubjects: SubjectItem[] = [...this.subjects, ...state.customTracks];
+    if (preferredSubjectId) {
+      const idx = searchSubjects.findIndex((s) => s.id === preferredSubjectId);
+      if (idx > 0) {
+        const [preferred] = searchSubjects.splice(idx, 1);
+        searchSubjects.unshift(preferred);
+      }
+    }
+
+    for (const subject of searchSubjects) {
+      for (const level of subject.levels) {
+        const match = level.lessons.find((les) => les.id === lessonId);
+        if (match) {
+          return {
+            subjectId: subject.id,
+            subjectName: subject.name,
+            level,
+            lesson: match,
+            kind: subject.isCustom ? 'customTrack' : 'official',
+          };
+        }
+      }
+    }
+
+    for (const subject of this.subjects) {
+      const rm = state.customRoadmaps[subject.id as SubjectId];
+      if (!rm) continue;
+      for (const level of rm.levels) {
+        const match = level.lessons.find((les) => les.id === lessonId);
+        if (match) {
+          return {
+            subjectId: subject.id,
+            subjectName: rm.title || `${subject.name} (Custom Roadmap)`,
+            level,
+            lesson: match,
+            kind: 'trackCustom',
+          };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private inferLessonIdFromItemKey(itemKey: string): string | null {
+    const state = this.state();
+    const candidates: LessonItem[] = [
+      ...this.subjects.flatMap((s) => s.levels.flatMap((l) => l.lessons)),
+      ...state.customTracks.flatMap((t) => t.levels.flatMap((l) => l.lessons)),
+      ...Object.values(state.customRoadmaps).flatMap((rm) =>
+        rm ? rm.levels.flatMap((l) => l.lessons) : [],
+      ),
+    ];
+
+    const exact = candidates.find((l) => l.id === itemKey);
+    if (exact) return exact.id;
+
+    // Keys have forms like `${lesson.id}-main-ar-...`, `${lesson.id}-other-...`, `${lesson.id}-exercise-...`, `${lesson.id}-check-...`
+    const prefixMatch = candidates
+      .filter((l) => itemKey.startsWith(`${l.id}-`))
+      .sort((a, b) => b.id.length - a.id.length)[0];
+
+    return prefixMatch ? prefixMatch.id : null;
+  }
+
+  private buildLastStudiedEntry(
+    lessonId: string,
+    preferredSubjectId?: string,
+  ): LastStudiedEntry | null {
+    const loc = this.findLessonLocation(lessonId, preferredSubjectId);
+    if (!loc) return null;
+    return {
+      subjectId: loc.subjectId,
+      lessonId: loc.lesson.id,
+      kind: loc.kind,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  private recordLastStudiedByLessonId(lessonId: string, preferredSubjectId?: string): void {
+    if (!this.isAuthenticated()) return;
+    const entry = this.buildLastStudiedEntry(lessonId, preferredSubjectId);
+    if (!entry) return;
+    this.updateState((s) => ({ ...s, lastStudied: entry }), 'progress');
   }
 
   getLessonMainResources(item: LessonItem): {
@@ -467,20 +1218,42 @@ export class TrackerStoreService {
   }
 
   toggleLesson(lessonId: string, checked: boolean): void {
-    this.updateState((s) => ({
-      ...s,
-      lessons: { ...s.lessons, [lessonId]: checked },
-    }));
+    if (!this.requireAuth('Sign In to Save Lesson Progress', 'Create a free student account or sign in to track completed lessons and sync your progress across devices.')) {
+      return;
+    }
+    const lastStudied = this.buildLastStudiedEntry(lessonId);
+    this.updateState(
+      (s) => ({
+        ...s,
+        lessons: { ...s.lessons, [lessonId]: checked },
+        lastStudied: lastStudied ?? s.lastStudied,
+      }),
+      'progress',
+    );
   }
 
   toggleChecklist(checklistId: string, checked: boolean): void {
-    this.updateState((s) => ({
-      ...s,
-      checklists: { ...s.checklists, [checklistId]: checked },
-    }));
+    if (!this.requireAuth('Sign In to Save Checklist Progress', 'Sign in to save your practical checklist progress to your student account.')) {
+      return;
+    }
+    const inferredLessonId = this.inferLessonIdFromItemKey(checklistId);
+    const lastStudied = inferredLessonId ? this.buildLastStudiedEntry(inferredLessonId) : null;
+    this.updateState(
+      (s) => ({
+        ...s,
+        checklists: { ...s.checklists, [checklistId]: checked },
+        lastStudied: lastStudied ?? s.lastStudied,
+      }),
+      'progress',
+    );
   }
 
   toggleResource(trackId: string, checked: boolean, legacyIds: string[] = []): void {
+    if (!this.requireAuth('Sign In to Save Resource Progress', 'Sign in to mark resources as studied and keep your progress synced.')) {
+      return;
+    }
+    const inferredLessonId = this.inferLessonIdFromItemKey(trackId);
+    const lastStudied = inferredLessonId ? this.buildLastStudiedEntry(inferredLessonId) : null;
     this.updateState((s) => {
       const nextResources = { ...s.resources, [trackId]: checked };
       if (!checked) {
@@ -488,15 +1261,28 @@ export class TrackerStoreService {
           if (lid in nextResources) nextResources[lid] = false;
         });
       }
-      return { ...s, resources: nextResources };
-    });
+      return {
+        ...s,
+        resources: nextResources,
+        lastStudied: lastStudied ?? s.lastStudied,
+      };
+    }, 'progress');
   }
 
   toggleExercise(exerciseId: string, checked: boolean): void {
-    this.updateState((s) => ({
-      ...s,
-      exercises: { ...s.exercises, [exerciseId]: checked },
-    }));
+    if (!this.requireAuth('Sign In to Save Exercise Progress', 'Sign in to mark practice exercises as solved in your student profile.')) {
+      return;
+    }
+    const inferredLessonId = this.inferLessonIdFromItemKey(exerciseId);
+    const lastStudied = inferredLessonId ? this.buildLastStudiedEntry(inferredLessonId) : null;
+    this.updateState(
+      (s) => ({
+        ...s,
+        exercises: { ...s.exercises, [exerciseId]: checked },
+        lastStudied: lastStudied ?? s.lastStudied,
+      }),
+      'progress',
+    );
   }
 
   addCustomResource(
@@ -509,6 +1295,10 @@ export class TrackerStoreService {
       description: string;
     },
   ): boolean {
+    if (!this.requireAuth('Sign In to Save Custom Resources', 'Sign in or register as a student to save your personal learning links to Supabase.')) {
+      return false;
+    }
+
     const name = payload.name.trim();
     const url = payload.url.trim();
     if (!name) {
@@ -538,7 +1328,7 @@ export class TrackerStoreService {
           [lessonId]: [...existing, newRes],
         },
       };
-    });
+    }, 'progress');
 
     const user = this.supabase.user();
     if (user) {
@@ -550,6 +1340,9 @@ export class TrackerStoreService {
   }
 
   async deleteCustomResource(lessonId: string, customId: string): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to manage your personal resources.')) {
+      return;
+    }
     const ok = await this.askConfirm(
       'Remove Custom Resource',
       'Remove this personally added resource from this lesson?',
@@ -569,7 +1362,7 @@ export class TrackerStoreService {
           [lessonId]: nextList,
         },
       };
-    });
+    }, 'progress');
 
     const user = this.supabase.user();
     if (user) {
@@ -584,6 +1377,9 @@ export class TrackerStoreService {
   // ============================================
 
   getCustomRoadmap(subjectId: SubjectId): CustomTrackRoadmap {
+    if (!this.isAuthenticated()) {
+      return { title: '', description: '', roadmapUrl: '', levels: [] };
+    }
     return (
       this.state().customRoadmaps[subjectId] || {
         title: '',
@@ -598,6 +1394,10 @@ export class TrackerStoreService {
     subjectId: SubjectId,
     payload: { title: string; description: string; roadmapUrl: string },
   ): boolean {
+    if (!this.requireAuth('Sign In to Build Custom Roadmaps', 'Sign in to create and sync your own custom track roadmap.')) {
+      return false;
+    }
+
     const title = payload.title.trim();
     const description = payload.description.trim();
     const roadmapUrl = payload.roadmapUrl.trim();
@@ -626,13 +1426,17 @@ export class TrackerStoreService {
           },
         },
       };
-    });
+    }, 'roadmaps');
 
     this.showToast('Custom roadmap details saved.', 'success');
     return true;
   }
 
   async clearCustomRoadmap(subjectId: SubjectId): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to manage your custom roadmaps.')) {
+      return;
+    }
+
     const ok = await this.askConfirm(
       'Reset Custom Roadmap',
       'Clear your custom roadmap title, link, and all custom levels/lessons for this track?',
@@ -647,7 +1451,12 @@ export class TrackerStoreService {
         ...s,
         customRoadmaps: nextRoadmaps,
       };
-    });
+    }, 'roadmaps');
+
+    const user = this.supabase.user();
+    if (user) {
+      void this.supabase.deleteCustomRoadmapRow(user.id, `track-custom-${subjectId}`);
+    }
 
     this.showToast('Custom roadmap cleared for this track.');
   }
@@ -658,6 +1467,10 @@ export class TrackerStoreService {
     roadmapUrl: string;
     accentColor: string;
   }): string | null {
+    if (!this.requireAuth('Sign In to Create Custom Roadmaps', 'Create a free student account or sign in to build private custom roadmaps synced to your account.')) {
+      return null;
+    }
+
     const name = payload.name.trim();
     const description = payload.description.trim();
     const roadmapUrl = payload.roadmapUrl.trim();
@@ -687,7 +1500,7 @@ export class TrackerStoreService {
     this.updateState((s) => ({
       ...s,
       customTracks: [...s.customTracks, track],
-    }));
+    }), 'roadmaps');
 
     this.showToast(`Custom roadmap "${name}" created!`, 'success');
     return track.id;
@@ -702,6 +1515,10 @@ export class TrackerStoreService {
       accentColor: string;
     },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to edit your custom roadmaps.')) {
+      return false;
+    }
+
     const name = payload.name.trim();
     const roadmapUrl = payload.roadmapUrl.trim();
     if (!name) {
@@ -729,13 +1546,17 @@ export class TrackerStoreService {
             }
           : t,
       ),
-    }));
+    }), 'roadmaps');
 
     this.showToast('Custom roadmap updated.', 'success');
     return true;
   }
 
   async deleteCustomTrack(trackId: string): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to delete your custom roadmaps.')) {
+      return;
+    }
+
     const ok = await this.askConfirm(
       'Delete Custom Roadmap',
       'Delete this custom roadmap and all its levels and lessons?',
@@ -746,7 +1567,12 @@ export class TrackerStoreService {
     this.updateState((s) => ({
       ...s,
       customTracks: s.customTracks.filter((t) => t.id !== trackId),
-    }));
+    }), 'roadmaps');
+
+    const user = this.supabase.user();
+    if (user) {
+      void this.supabase.deleteCustomRoadmapRow(user.id, trackId);
+    }
 
     if (this.activeView() === trackId) {
       this.navigateToDashboard();
@@ -755,13 +1581,17 @@ export class TrackerStoreService {
     this.showToast('Custom roadmap removed.');
   }
 
-  // Unified Levels & Lessons CRUD (works for both Dashboard custom tracks & per-track custom roadmaps)
+  // Unified Levels & Lessons CRUD
 
   addRoadmapLevel(
     kind: 'customTrack' | 'trackCustom',
     ownerId: string,
     payload: { name: string; description: string },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to add levels to your custom roadmap.')) {
+      return false;
+    }
+
     const name = payload.name.trim();
     if (!name) {
       this.showToast('Please enter a level name.', 'error');
@@ -786,6 +1616,10 @@ export class TrackerStoreService {
     levelId: string,
     payload: { name: string; description: string },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to update custom roadmap levels.')) {
+      return false;
+    }
+
     const name = payload.name.trim();
     if (!name) {
       this.showToast('Level name cannot be empty.', 'error');
@@ -813,6 +1647,10 @@ export class TrackerStoreService {
     levelId: string,
     direction: -1 | 1,
   ): void {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to reorder custom roadmap levels.')) {
+      return;
+    }
+
     this.updateLevelsForOwner(kind, ownerId, (levels) => {
       const idx = levels.findIndex((l) => l.id === levelId);
       const target = idx + direction;
@@ -829,6 +1667,10 @@ export class TrackerStoreService {
     ownerId: string,
     levelId: string,
   ): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to delete custom roadmap levels.')) {
+      return;
+    }
+
     const ok = await this.askConfirm(
       'Delete Level',
       'Delete this level and all lessons inside it?',
@@ -851,6 +1693,10 @@ export class TrackerStoreService {
       checklistText?: string;
     },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to add lessons to your custom roadmap.')) {
+      return false;
+    }
+
     const title = payload.title.trim();
     if (!title) {
       this.showToast('Please enter a lesson title.', 'error');
@@ -895,6 +1741,10 @@ export class TrackerStoreService {
       studyTime: string;
     },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to edit custom lessons.')) {
+      return false;
+    }
+
     const title = payload.title.trim();
     if (!title) {
       this.showToast('Lesson title cannot be empty.', 'error');
@@ -917,6 +1767,10 @@ export class TrackerStoreService {
     lessonId: string,
     direction: -1 | 1,
   ): void {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to reorder custom lessons.')) {
+      return;
+    }
+
     this.updateLevelsForOwner(owner.kind, owner.ownerId, (levels) =>
       levels.map((lvl) => {
         if (lvl.id !== owner.levelId) return lvl;
@@ -932,6 +1786,10 @@ export class TrackerStoreService {
   }
 
   async deleteRoadmapLesson(owner: CustomRoadmapOwner, lessonId: string): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to delete custom lessons.')) {
+      return;
+    }
+
     const ok = await this.askConfirm(
       'Delete Lesson',
       'Delete this lesson and its custom outcomes, resources, and exercises?',
@@ -950,6 +1808,9 @@ export class TrackerStoreService {
   }
 
   addLessonOutcome(owner: CustomRoadmapOwner, lessonId: string, text: string): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to edit custom lesson outcomes.')) {
+      return false;
+    }
     const clean = text.trim();
     if (!clean) {
       this.showToast('Please enter a learning outcome.', 'error');
@@ -964,6 +1825,9 @@ export class TrackerStoreService {
   }
 
   removeLessonOutcome(owner: CustomRoadmapOwner, lessonId: string, index: number): void {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to edit custom lesson outcomes.')) {
+      return;
+    }
     this.mutateCustomLesson(owner, lessonId, (les) => ({
       ...les,
       learningOutcomes: les.learningOutcomes.filter((_, i) => i !== index),
@@ -971,6 +1835,9 @@ export class TrackerStoreService {
   }
 
   addLessonChecklistItem(owner: CustomRoadmapOwner, lessonId: string, text: string): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to edit custom checklist skills.')) {
+      return false;
+    }
     const clean = text.trim();
     if (!clean) {
       this.showToast('Please enter a checklist item.', 'error');
@@ -985,9 +1852,12 @@ export class TrackerStoreService {
   }
 
   removeLessonChecklistItem(owner: CustomRoadmapOwner, lessonId: string, index: number): void {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to edit custom checklist skills.')) {
+      return;
+    }
+
     this.updateState((s) => {
       const nextChecklists = { ...s.checklists };
-      // Re-index existing check keys for this lesson cleanly
       const prefix = `${lessonId}-check-`;
       const prevKeys = Object.keys(nextChecklists).filter((k) => k.startsWith(prefix));
       const oldValues: Record<number, boolean> = {};
@@ -1009,7 +1879,7 @@ export class TrackerStoreService {
         ...les,
         completionChecklist: les.completionChecklist.filter((_, i) => i !== index),
       }));
-    });
+    }, 'both');
   }
 
   addLessonMainResource(
@@ -1026,6 +1896,10 @@ export class TrackerStoreService {
       why: string;
     },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to add resources to your custom roadmap.')) {
+      return false;
+    }
+
     const title = payload.title.trim();
     const url = payload.url.trim();
     if (!title) {
@@ -1068,6 +1942,10 @@ export class TrackerStoreService {
     language: ResourceLanguage,
     resourceId: string,
   ): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to remove custom roadmap resources.')) {
+      return;
+    }
+
     const ok = await this.askConfirm(
       'Remove Resource',
       'Remove this resource from Main Recommended Resources?',
@@ -1102,6 +1980,10 @@ export class TrackerStoreService {
       url: string;
     },
   ): boolean {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to add practice exercises.')) {
+      return false;
+    }
+
     const title = payload.title.trim();
     const url = payload.url.trim();
     if (!title) {
@@ -1135,6 +2017,10 @@ export class TrackerStoreService {
     lessonId: string,
     index: number,
   ): Promise<void> {
+    if (!this.requireAuth('Sign In Required', 'Please sign in to remove practice exercises.')) {
+      return;
+    }
+
     const ok = await this.askConfirm(
       'Remove Exercise',
       'Remove this practice exercise from the lesson?',
@@ -1165,7 +2051,7 @@ export class TrackerStoreService {
         ...les,
         exercises: les.exercises.filter((_, i) => i !== index),
       }));
-    });
+    }, 'both');
     this.showToast('Exercise removed.');
   }
 
@@ -1200,7 +2086,7 @@ export class TrackerStoreService {
           },
         },
       };
-    });
+    }, 'roadmaps');
   }
 
   private mutateCustomLesson(
@@ -1208,7 +2094,7 @@ export class TrackerStoreService {
     lessonId: string,
     updater: (lesson: LessonItem) => LessonItem,
   ): void {
-    this.updateState((s) => this.applyLessonUpdate(s, owner, lessonId, updater));
+    this.updateState((s) => this.applyLessonUpdate(s, owner, lessonId, updater), 'roadmaps');
   }
 
   private applyLessonUpdate(
@@ -1261,10 +2147,13 @@ export class TrackerStoreService {
   }
 
   // ============================================
-  // EXPORT, IMPORT & SAFE STORAGE MIGRATION
+  // EXPORT, IMPORT & RECOVERY
   // ============================================
 
   exportJson(): void {
+    if (!this.requireAuth('Sign In to Export Progress', 'Sign in to export your personal student progress and custom roadmaps backup.')) {
+      return;
+    }
     const blob = new Blob([JSON.stringify(this.state(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = this.doc.createElement('a');
@@ -1276,6 +2165,10 @@ export class TrackerStoreService {
   }
 
   async importJsonText(rawText: string): Promise<void> {
+    if (!this.requireAuth('Sign In to Import Backup', 'Sign in to import a progress backup safely into your own student account.')) {
+      return;
+    }
+
     try {
       const imported = JSON.parse(rawText) as Record<string, unknown>;
       if (!imported || typeof imported !== 'object' || Array.isArray(imported)) {
@@ -1310,22 +2203,27 @@ export class TrackerStoreService {
 
       const confirmed = await this.askConfirm(
         'Import Learning Progress',
-        'Importing this backup replaces your current progress and syncs to your account if signed in. Continue?',
+        'Importing this backup replaces your current account progress and syncs to Supabase. Continue?',
         'Import Backup',
       );
       if (!confirmed) return;
 
+      const user = this.supabase.user();
+      if (!user) return;
+
       const normalized = this.normalizeState(imported as Partial<LearningTrackerState>);
       this.state.set(normalized);
       this.applyTheme(normalized.theme);
-      this.persistToLocalStorage(normalized);
+      this.persistUserCache(user.id, normalized);
 
-      const user = this.supabase.user();
-      if (user) {
-        await this.pushLocalToCloud(user.id, normalized);
+      const ok = await this.pushAllForUser(user.id, normalized);
+      if (ok) {
+        this.setDirtyFlags(user.id, false, false);
+        this.showToast('Learning progress imported and synced.', 'success');
+      } else {
+        this.setDirtyFlags(user.id, true, true);
+        this.showToast('Imported locally — retry sync when online.', 'default');
       }
-
-      this.showToast('Learning progress imported successfully.', 'success');
     } catch (err) {
       console.error('Import validation error:', err);
       this.showToast('Invalid backup file. Your existing progress was kept safe.', 'error');
@@ -1376,20 +2274,50 @@ export class TrackerStoreService {
     }
   }
 
-  private updateState(updater: (current: LearningTrackerState) => LearningTrackerState): void {
-    const next = updater(this.state());
-    this.state.set(next);
-    this.persistToLocalStorage(next);
-    this.scheduleCloudUpsert(next);
-  }
-
-  private scheduleCloudUpsert(snapshot: LearningTrackerState): void {
+  private updateState(
+    updater: (current: LearningTrackerState) => LearningTrackerState,
+    scope: 'progress' | 'roadmaps' | 'both' = 'progress',
+  ): void {
     const user = this.supabase.user();
     if (!user) return;
+
+    const next = updater(this.state());
+    this.state.set(next);
+    this.persistUserCache(user.id, next);
+
+    if (scope === 'progress' || scope === 'both') this.pendingProgressSync = true;
+    if (scope === 'roadmaps' || scope === 'both') this.pendingRoadmapsSync = true;
+    this.setDirtyFlags(user.id, this.pendingProgressSync, this.pendingRoadmapsSync);
+    this.supabase.markUnsaved();
+    this.scheduleCloudUpsert(user.id);
+  }
+
+  private scheduleCloudUpsert(userId: string): void {
     if (this.syncTimer) clearTimeout(this.syncTimer);
-    this.syncTimer = setTimeout(() => {
-      void this.supabase.upsertCloudProgress(user.id, snapshot);
-    }, 450);
+    this.syncTimer = setTimeout(async () => {
+      if (this.activeSessionUserId !== userId) return;
+      const snapshot = this.state();
+      const needProgress = this.pendingProgressSync;
+      const needRoadmaps = this.pendingRoadmapsSync && this.supabase.customRoadmapsTableReady();
+
+      let okP = true;
+      let okR = true;
+      if (needProgress) {
+        okP = await this.supabase.upsertCloudProgress(userId, snapshot);
+      }
+      if (needRoadmaps) {
+        okR = await this.supabase.syncAllCustomRoadmaps(
+          userId,
+          snapshot.customRoadmaps,
+          snapshot.customTracks,
+        );
+      }
+
+      if (this.activeSessionUserId !== userId) return;
+      if (okP) this.pendingProgressSync = false;
+      if (okR) this.pendingRoadmapsSync = false;
+      this.setDirtyFlags(userId, this.pendingProgressSync, this.pendingRoadmapsSync);
+    }, 550);
   }
 
   private createEmptyState(): LearningTrackerState {
@@ -1401,42 +2329,9 @@ export class TrackerStoreService {
       customResources: {},
       customRoadmaps: {},
       customTracks: [],
+      lastStudied: null,
       theme: 'light',
     };
-  }
-
-  private loadFromLocalStorage(): void {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        this.state.set(this.createEmptyState());
-        return;
-      }
-      const parsed = JSON.parse(raw) as Partial<LearningTrackerState>;
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Saved state is not an object.');
-      }
-      this.state.set(this.normalizeState(parsed));
-    } catch (err) {
-      console.error('Failed to parse saved progress:', err);
-      this.hadCorruptedData.set(true);
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) localStorage.setItem(RECOVERY_KEY, raw);
-      } catch (backupErr) {
-        console.error('Failed to store recovery backup:', backupErr);
-      }
-      this.state.set(this.createEmptyState());
-    }
-  }
-
-  private persistToLocalStorage(snapshot: LearningTrackerState): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    } catch (err) {
-      console.error('Could not persist state:', err);
-      this.showToast('Could not save progress. Check browser storage space.', 'error');
-    }
   }
 
   private normalizeState(raw: Partial<LearningTrackerState>): LearningTrackerState {
@@ -1452,7 +2347,24 @@ export class TrackerStoreService {
     base.checklists = safeMap(raw.checklists);
     base.theme = raw.theme === 'dark' ? 'dark' : 'light';
 
-    if (raw.customResources && typeof raw.customResources === 'object' && !Array.isArray(raw.customResources)) {
+    if (raw.lastStudied && typeof raw.lastStudied === 'object' && !Array.isArray(raw.lastStudied)) {
+      const rawLast = raw.lastStudied as unknown as Record<string, unknown>;
+      const lid = String(rawLast['lessonId'] || '').trim();
+      const sid = String(rawLast['subjectId'] || '').trim();
+      const rawKind = String(rawLast['kind'] || '').trim();
+      const kind: LastStudiedEntry['kind'] =
+        rawKind === 'customTrack' || rawKind === 'trackCustom' ? rawKind : 'official';
+      const updatedAt = String(rawLast['updatedAt'] || '');
+      if (lid && sid) {
+        base.lastStudied = { subjectId: sid, lessonId: lid, kind, updatedAt };
+      }
+    }
+
+    if (
+      raw.customResources &&
+      typeof raw.customResources === 'object' &&
+      !Array.isArray(raw.customResources)
+    ) {
       Object.entries(raw.customResources).forEach(([lessonId, list]) => {
         if (Array.isArray(list)) {
           base.customResources[lessonId] = list
@@ -1463,7 +2375,11 @@ export class TrackerStoreService {
     }
 
     const validSubjects: SubjectId[] = ['js', 'ts', 'ds', 'alg', 'ps'];
-    if (raw.customRoadmaps && typeof raw.customRoadmaps === 'object' && !Array.isArray(raw.customRoadmaps)) {
+    if (
+      raw.customRoadmaps &&
+      typeof raw.customRoadmaps === 'object' &&
+      !Array.isArray(raw.customRoadmaps)
+    ) {
       validSubjects.forEach((subjectId) => {
         const rawMap = (raw.customRoadmaps as Record<string, unknown>)[subjectId];
         const normalized = this.normalizeCustomTrackRoadmap(rawMap);
@@ -1492,7 +2408,6 @@ export class TrackerStoreService {
 
     let levels = this.normalizeLevelsArray(obj['levels']);
 
-    // Backward-compatible migration if `steps` from flat-step schema exist
     if (!levels.length && Array.isArray(obj['steps']) && obj['steps'].length) {
       const migratedLessons = this.migrateStepsToLessons(obj['steps']);
       if (migratedLessons.length) {
@@ -1650,7 +2565,6 @@ export class TrackerStoreService {
     let arMain = normalizeResList(mainResObj['ar'], 'Arabic');
     let enMain = normalizeResList(mainResObj['en'], 'English');
 
-    // Support intermediate flat `resources` array if present
     if (!arMain.length && !enMain.length && Array.isArray(obj['resources'])) {
       const mixed = normalizeResList(obj['resources'], 'English');
       arMain = mixed.filter((r) => r.language === 'Arabic');
