@@ -12,6 +12,7 @@ import type {
   LearningTrackerState,
   LevelItem,
   MaintenanceModeConfig,
+  ProgressTombstones,
   PublicPlatformSettings,
   ResourceCategory,
   ResourceLanguage,
@@ -31,6 +32,21 @@ export interface CloudProgressPayload {
   customRoadmapsLoaded: boolean;
   lastStudied?: LastStudiedEntry | null;
   theme: ThemeMode;
+  syncVersion?: number;
+  tombstones?: ProgressTombstones;
+}
+
+export interface CasProgressSyncResult {
+  ok: boolean;
+  conflict: boolean;
+  idempotent?: boolean;
+  newVersion?: number;
+  serverVersion?: number;
+  serverRow?: CloudProgressPayload | null;
+  permanentError?: boolean;
+  transientError?: boolean;
+  errorMessage?: string;
+  fallbackUsed?: boolean;
 }
 
 type PublicPlatformSettingsStatus =
@@ -48,12 +64,53 @@ interface PublicConfigResponse {
   settingsStatus?: PublicPlatformSettingsStatus;
 }
 
-const VALID_SUBJECT_IDS: SubjectId[] = ['js', 'ts', 'ds', 'alg', 'ps'];
+export function createEmptyTombstones(): ProgressTombstones {
+  return {
+    lessons: {},
+    resources: {},
+    exercises: {},
+    checklists: {},
+    customResources: {},
+  };
+}
+
+export function normalizeProgressTombstones(raw: unknown): ProgressTombstones {
+  const empty = createEmptyTombstones();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return empty;
+  }
+  const obj = raw as Record<string, unknown>;
+  const pickMap = (val: unknown): Record<string, string> => {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim()) {
+        out[k] = v;
+      }
+    }
+    return out;
+  };
+  return {
+    lessons: pickMap(obj['lessons']),
+    resources: pickMap(obj['resources']),
+    exercises: pickMap(obj['exercises']),
+    checklists: pickMap(obj['checklists']),
+    customResources: pickMap(obj['customResources']),
+  };
+}
+
+function isValidTrackCustomSubjectId(value: string): boolean {
+  const clean = value.trim();
+  return clean.length > 0 && clean.length <= 80 && /^[a-zA-Z0-9_-]+$/.test(clean);
+}
 
 @Injectable({ providedIn: 'root' })
 export class SupabaseService {
   private client: SupabaseClient | null = null;
   private activeConfigKey: string | null = null;
+  private activeSupabaseUrl = '';
+  private activeSupabaseAnonKey = '';
+  private latestAccessToken: string | null = null;
   private initPromise: Promise<void> | null = null;
   private authSubscription: { unsubscribe: () => void } | null = null;
   private authListeners: Array<(user: User | null, event?: AuthChangeEvent | 'INIT') => void> = [];
@@ -97,6 +154,8 @@ export class SupabaseService {
   readonly avatarFeatureReady = signal(false);
   readonly avatarLoadError = signal<string | null>(null);
   readonly lastStudiedColumnsReady = signal(false);
+  readonly progressCasReady = signal(true);
+  readonly customRoadmapsTombstonesReady = signal(true);
   readonly sessionExpired = signal(false);
   readonly passwordRecoveryMode = signal(false);
   readonly isOnline = signal(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -244,11 +303,14 @@ export class SupabaseService {
         },
       });
       this.activeConfigKey = configKey;
+      this.activeSupabaseUrl = url;
+      this.activeSupabaseAnonKey = anonKey;
       this.configured.set(true);
 
       try {
         const { data } = await this.client.auth.getSession();
         const initialUser = data.session?.user ?? null;
+        this.latestAccessToken = data.session?.access_token ?? null;
         this.user.set(initialUser);
         this.syncStatus.set(
           initialUser ? (this.isOnline() ? 'loading' : 'offline') : 'local',
@@ -259,6 +321,7 @@ export class SupabaseService {
         }
         this.notifyListeners(initialUser, 'INIT');
       } catch {
+        this.latestAccessToken = null;
         this.user.set(null);
         this.syncStatus.set('local');
       } finally {
@@ -268,6 +331,7 @@ export class SupabaseService {
       const { data: authListenerData } = this.client.auth.onAuthStateChange((event, session) => {
         const previousUser = this.user();
         const nextUser = session?.user ?? null;
+        this.latestAccessToken = session?.access_token ?? null;
 
         if (event === 'PASSWORD_RECOVERY') {
           this.passwordRecoveryMode.set(true);
@@ -430,6 +494,9 @@ export class SupabaseService {
     this.authSubscription = null;
     this.client = null;
     this.activeConfigKey = null;
+    this.activeSupabaseUrl = '';
+    this.activeSupabaseAnonKey = '';
+    this.latestAccessToken = null;
     this.configured.set(false);
     this.publicSettingsStatus.set(null);
     this.user.set(null);
@@ -465,7 +532,11 @@ export class SupabaseService {
   async getAccessToken(): Promise<string | null> {
     if (!this.client) return null;
     const { data, error } = await this.client.auth.getSession();
-    if (error || !data.session?.access_token) return null;
+    if (error || !data.session?.access_token) {
+      this.latestAccessToken = null;
+      return null;
+    }
+    this.latestAccessToken = data.session.access_token;
     return data.session.access_token;
   }
 
@@ -954,6 +1025,132 @@ export class SupabaseService {
     this.syncStatus.set('unsaved');
   }
 
+  private parseUserProgressRow(
+    pRow: Record<string, unknown>,
+    customResources: Record<string, CustomResource[]>,
+    customRoadmaps: Partial<Record<SubjectId, CustomTrackRoadmap>>,
+    customTracks: DashboardCustomTrack[],
+    customRoadmapsLoaded: boolean,
+  ): CloudProgressPayload {
+    const hasLastStudiedCols =
+      Object.prototype.hasOwnProperty.call(pRow, 'last_lesson_id') &&
+      Object.prototype.hasOwnProperty.call(pRow, 'last_subject_id');
+    this.lastStudiedColumnsReady.set(hasLastStudiedCols);
+
+    const hasCasCols =
+      Object.prototype.hasOwnProperty.call(pRow, 'sync_version') &&
+      Object.prototype.hasOwnProperty.call(pRow, 'tombstones');
+    this.progressCasReady.set(hasCasCols);
+
+    let lastStudied: LastStudiedEntry | null = null;
+    if (hasLastStudiedCols) {
+      const lid = String(pRow['last_lesson_id'] || '').trim();
+      const sid = String(pRow['last_subject_id'] || '').trim();
+      const rawKind = String(pRow['last_studied_kind'] || '').trim();
+      const kind: LastStudiedEntry['kind'] =
+        rawKind === 'customTrack' || rawKind === 'trackCustom' ? rawKind : 'official';
+      const updatedAt = pRow['last_studied_at']
+        ? String(pRow['last_studied_at'])
+        : String(pRow['updated_at'] || '');
+      if (lid && sid) {
+        lastStudied = { subjectId: sid, lessonId: lid, kind, updatedAt };
+      }
+    }
+
+    const rawVer = Number(pRow['sync_version']);
+    const syncVersion = Number.isFinite(rawVer) && rawVer >= 1 ? rawVer : 1;
+
+    return {
+      lessons: (pRow['lessons'] as Record<string, boolean>) || {},
+      resources: (pRow['resources'] as Record<string, boolean>) || {},
+      exercises: (pRow['exercises'] as Record<string, boolean>) || {},
+      checklists: (pRow['checklists'] as Record<string, boolean>) || {},
+      customResources,
+      customRoadmaps,
+      customTracks,
+      customRoadmapsLoaded,
+      lastStudied,
+      theme: pRow['theme'] === 'dark' ? 'dark' : 'light',
+      syncVersion,
+      tombstones: normalizeProgressTombstones(pRow['tombstones']),
+    };
+  }
+
+  private classifySupabaseWriteError(err: unknown): {
+    permanent: boolean;
+    missingSchema: boolean;
+    message: string;
+  } {
+    const obj = (err && typeof err === 'object' ? err : {}) as {
+      code?: string;
+      status?: number;
+      message?: string;
+    };
+    const code = String(obj.code || '').toUpperCase();
+    const status = Number(obj.status || 0);
+    const msg = String(obj.message || 'Unknown sync error');
+    const lower = msg.toLowerCase();
+
+    const missingSchema =
+      code === 'PGRST202' ||
+      code === 'PGRST204' ||
+      code === '42883' ||
+      code === '42703' ||
+      lower.includes('sync_user_progress_cas') ||
+      lower.includes('does not exist') ||
+      lower.includes('could not find the function') ||
+      lower.includes('could not find the') && lower.includes('column');
+
+    const permanent =
+      !missingSchema &&
+      (status === 400 ||
+        status === 401 ||
+        status === 403 ||
+        code === '42501' ||
+        code === 'PGRST301' ||
+        code === '22P02' ||
+        lower.includes('jwt expired') ||
+        lower.includes('permission denied') ||
+        lower.includes('row-level security'));
+
+    return { permanent, missingSchema, message: msg };
+  }
+
+  private async fetchActiveCustomRoadmapsRows(userId: string) {
+    if (!this.client) {
+      return { data: null, error: null };
+    }
+    const baseSelect =
+      'id, kind, subject_id, title, short_name, icon, accent_color, description, roadmap_url, levels, sort_order';
+
+    if (this.customRoadmapsTombstonesReady()) {
+      const res = await this.client
+        .from('custom_roadmaps')
+        .select(baseSelect)
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .order('sort_order', { ascending: true });
+
+      if (!res.error) {
+        return res;
+      }
+
+      const code = String((res.error as { code?: string }).code || '').toUpperCase();
+      const msg = String(res.error.message || '').toLowerCase();
+      if (code === '42703' || code === 'PGRST204' || msg.includes('deleted_at')) {
+        this.customRoadmapsTombstonesReady.set(false);
+      } else {
+        return res;
+      }
+    }
+
+    return this.client
+      .from('custom_roadmaps')
+      .select(baseSelect)
+      .eq('user_id', userId)
+      .order('sort_order', { ascending: true });
+  }
+
   async fetchCloudProgress(userId: string): Promise<CloudProgressPayload | null> {
     if (!this.client) return null;
     if (!this.isOnline()) {
@@ -974,13 +1171,7 @@ export class SupabaseService {
           .from('custom_resources')
           .select('id, lesson_id, name, url, language, type, description')
           .eq('user_id', userId),
-        this.client
-          .from('custom_roadmaps')
-          .select(
-            'id, kind, subject_id, title, short_name, icon, accent_color, description, roadmap_url, levels, sort_order',
-          )
-          .eq('user_id', userId)
-          .order('sort_order', { ascending: true }),
+        this.fetchActiveCustomRoadmapsRows(userId),
       ]);
 
       if (progressRes.error) throw progressRes.error;
@@ -1024,8 +1215,8 @@ export class SupabaseService {
           const levels = Array.isArray(row.levels) ? (row.levels as LevelItem[]) : [];
 
           if (kind === 'track_custom') {
-            const subId = String(row.subject_id || '') as SubjectId;
-            if (VALID_SUBJECT_IDS.includes(subId)) {
+            const subId = String(row.subject_id || '').trim() as SubjectId;
+            if (isValidTrackCustomSubjectId(subId)) {
               customRoadmaps[subId] = {
                 title: String(row.title || ''),
                 description: String(row.description || ''),
@@ -1070,47 +1261,234 @@ export class SupabaseService {
           customRoadmapsLoaded,
           lastStudied: null,
           theme: 'light',
+          syncVersion: 1,
+          tombstones: createEmptyTombstones(),
         };
       }
 
-      const pRow = progressRes.data as Record<string, unknown>;
-      const hasLastStudiedCols =
-        Object.prototype.hasOwnProperty.call(pRow, 'last_lesson_id') &&
-        Object.prototype.hasOwnProperty.call(pRow, 'last_subject_id');
-      this.lastStudiedColumnsReady.set(hasLastStudiedCols);
-
-      let lastStudied: LastStudiedEntry | null = null;
-      if (hasLastStudiedCols) {
-        const lid = String(pRow['last_lesson_id'] || '').trim();
-        const sid = String(pRow['last_subject_id'] || '').trim();
-        const rawKind = String(pRow['last_studied_kind'] || '').trim();
-        const kind: LastStudiedEntry['kind'] =
-          rawKind === 'customTrack' || rawKind === 'trackCustom' ? rawKind : 'official';
-        const updatedAt = pRow['last_studied_at']
-          ? String(pRow['last_studied_at'])
-          : String(pRow['updated_at'] || '');
-        if (lid && sid) {
-          lastStudied = { subjectId: sid, lessonId: lid, kind, updatedAt };
-        }
-      }
-
-      return {
-        lessons: (pRow['lessons'] as Record<string, boolean>) || {},
-        resources: (pRow['resources'] as Record<string, boolean>) || {},
-        exercises: (pRow['exercises'] as Record<string, boolean>) || {},
-        checklists: (pRow['checklists'] as Record<string, boolean>) || {},
-        customResources: customMap,
+      return this.parseUserProgressRow(
+        progressRes.data as Record<string, unknown>,
+        customMap,
         customRoadmaps,
         customTracks,
         customRoadmapsLoaded,
-        lastStudied,
-        theme: pRow['theme'] === 'dark' ? 'dark' : 'light',
-      };
+      );
     } catch (err) {
       console.error('Supabase fetchCloudProgress error:', err);
       this.syncError.set('Unable to load cloud progress. Retry when online.');
       this.syncStatus.set(this.isOnline() ? 'error' : 'offline');
       return null;
+    }
+  }
+
+  async syncUserProgressCas(
+    userId: string,
+    state: LearningTrackerState,
+    options: {
+      expectedVersion: number | null;
+      mutationId: string;
+      tombstones: ProgressTombstones;
+    },
+  ): Promise<CasProgressSyncResult> {
+    if (!this.client) {
+      return {
+        ok: false,
+        conflict: false,
+        transientError: true,
+        errorMessage: 'Supabase client is not initialized.',
+      };
+    }
+    if (!this.isOnline()) {
+      this.syncStatus.set('offline');
+      return {
+        ok: false,
+        conflict: false,
+        transientError: true,
+        errorMessage: 'Browser is offline.',
+      };
+    }
+
+    if (!this.progressCasReady()) {
+      const legacyOk = await this.upsertCloudProgress(userId, state);
+      return {
+        ok: legacyOk,
+        conflict: false,
+        fallbackUsed: true,
+        transientError: !legacyOk,
+        newVersion: options.expectedVersion ?? 1,
+      };
+    }
+
+    this.syncStatus.set('syncing');
+    this.syncError.set(null);
+
+    try {
+      const { data, error } = await this.client.rpc('sync_user_progress_cas', {
+        p_user_id: userId,
+        p_expected_version: options.expectedVersion,
+        p_mutation_id: options.mutationId,
+        p_lessons: state.lessons,
+        p_resources: state.resources,
+        p_exercises: state.exercises,
+        p_checklists: state.checklists,
+        p_theme: state.theme,
+        p_last_lesson_id: state.lastStudied?.lessonId || '',
+        p_last_subject_id: state.lastStudied?.subjectId || '',
+        p_last_studied_kind: state.lastStudied?.kind || '',
+        p_last_studied_at: state.lastStudied?.updatedAt || null,
+        p_tombstones: options.tombstones,
+      });
+
+      if (error) {
+        const classified = this.classifySupabaseWriteError(error);
+        if (classified.missingSchema) {
+          this.progressCasReady.set(false);
+          const legacyOk = await this.upsertCloudProgress(userId, state);
+          return {
+            ok: legacyOk,
+            conflict: false,
+            fallbackUsed: true,
+            transientError: !legacyOk,
+            newVersion: options.expectedVersion ?? 1,
+          };
+        }
+        this.syncError.set(classified.message);
+        this.syncStatus.set(this.isOnline() ? 'error' : 'offline');
+        return {
+          ok: false,
+          conflict: false,
+          permanentError: classified.permanent,
+          transientError: !classified.permanent,
+          errorMessage: classified.message,
+        };
+      }
+
+      const rpc = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+      if (rpc['conflict'] === true) {
+        this.syncStatus.set('reconciling');
+        const serverVer = Number(rpc['server_version']) || 1;
+        const rawServerRow =
+          rpc['server_row'] && typeof rpc['server_row'] === 'object'
+            ? (rpc['server_row'] as Record<string, unknown>)
+            : null;
+        const parsedServer = rawServerRow
+          ? this.parseUserProgressRow(
+              rawServerRow,
+              state.customResources,
+              state.customRoadmaps,
+              state.customTracks,
+              true,
+            )
+          : null;
+        return {
+          ok: false,
+          conflict: true,
+          serverVersion: serverVer,
+          serverRow: parsedServer,
+        };
+      }
+
+      const newVer = Number(rpc['sync_version']) || (options.expectedVersion ?? 0) + 1;
+      this.syncStatus.set('synced');
+      this.lastSyncedAt.set(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      );
+      return {
+        ok: true,
+        conflict: false,
+        idempotent: rpc['idempotent'] === true,
+        newVersion: newVer,
+      };
+    } catch (err) {
+      const classified = this.classifySupabaseWriteError(err);
+      this.syncError.set(classified.message);
+      this.syncStatus.set(this.isOnline() ? 'error' : 'offline');
+      return {
+        ok: false,
+        conflict: false,
+        permanentError: classified.permanent,
+        transientError: !classified.permanent,
+        errorMessage: classified.message,
+      };
+    }
+  }
+
+  flushProgressKeepalive(
+    userId: string,
+    state: LearningTrackerState,
+    options: {
+      expectedVersion: number | null;
+      mutationId: string;
+      tombstones: ProgressTombstones;
+    },
+  ): boolean {
+    if (
+      typeof fetch !== 'function' ||
+      !this.activeSupabaseUrl ||
+      !this.activeSupabaseAnonKey ||
+      !this.latestAccessToken
+    ) {
+      return false;
+    }
+    try {
+      if (this.progressCasReady()) {
+        const endpoint = `${this.activeSupabaseUrl}/rest/v1/rpc/sync_user_progress_cas`;
+        void fetch(endpoint, {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            apikey: this.activeSupabaseAnonKey,
+            Authorization: `Bearer ${this.latestAccessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            p_user_id: userId,
+            p_expected_version: options.expectedVersion,
+            p_mutation_id: options.mutationId,
+            p_lessons: state.lessons,
+            p_resources: state.resources,
+            p_exercises: state.exercises,
+            p_checklists: state.checklists,
+            p_theme: state.theme,
+            p_last_lesson_id: state.lastStudied?.lessonId || '',
+            p_last_subject_id: state.lastStudied?.subjectId || '',
+            p_last_studied_kind: state.lastStudied?.kind || '',
+            p_last_studied_at: state.lastStudied?.updatedAt || null,
+            p_tombstones: options.tombstones,
+          }),
+        }).catch(() => {});
+        return true;
+      }
+
+      const payload: Record<string, unknown> = {
+        user_id: userId,
+        lessons: state.lessons,
+        resources: state.resources,
+        exercises: state.exercises,
+        checklists: state.checklists,
+        theme: state.theme,
+      };
+      if (this.lastStudiedColumnsReady()) {
+        payload['last_lesson_id'] = state.lastStudied?.lessonId || '';
+        payload['last_subject_id'] = state.lastStudied?.subjectId || '';
+        payload['last_studied_kind'] = state.lastStudied?.kind || '';
+        payload['last_studied_at'] = state.lastStudied?.updatedAt || null;
+      }
+      const endpoint = `${this.activeSupabaseUrl}/rest/v1/user_progress?on_conflict=user_id`;
+      void fetch(endpoint, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          apikey: this.activeSupabaseAnonKey,
+          Authorization: `Bearer ${this.latestAccessToken}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -1260,6 +1638,7 @@ export class SupabaseService {
     userId: string,
     customRoadmaps: Partial<Record<SubjectId, CustomTrackRoadmap>>,
     customTracks: DashboardCustomTrack[],
+    deletedRoadmapIds: readonly string[] = [],
   ): Promise<boolean> {
     if (!this.client || !this.customRoadmapsTableReady()) return false;
     if (!this.isOnline()) {
@@ -1267,6 +1646,7 @@ export class SupabaseService {
       return false;
     }
 
+    const useSoftDelete = this.customRoadmapsTombstonesReady();
     const rows: Array<Record<string, unknown>> = [];
 
     customTracks.forEach((track, idx) => {
@@ -1283,12 +1663,12 @@ export class SupabaseService {
         roadmap_url: track.roadmapUrl || '',
         levels: track.levels,
         sort_order: idx,
+        ...(useSoftDelete ? { deleted_at: null } : {}),
       });
     });
 
-    VALID_SUBJECT_IDS.forEach((subjectId, idx) => {
-      const rm = customRoadmaps[subjectId];
-      if (!rm) return;
+    Object.entries(customRoadmaps).forEach(([subjectId, rm], idx) => {
+      if (!rm || !isValidTrackCustomSubjectId(subjectId)) return;
       rows.push({
         id: `track-custom-${subjectId}`,
         user_id: userId,
@@ -1302,6 +1682,7 @@ export class SupabaseService {
         roadmap_url: rm.roadmapUrl || '',
         levels: rm.levels,
         sort_order: idx,
+        ...(useSoftDelete ? { deleted_at: null } : {}),
       });
     });
 
@@ -1310,26 +1691,27 @@ export class SupabaseService {
         const { error: upsertErr } = await this.client
           .from('custom_roadmaps')
           .upsert(rows, { onConflict: 'user_id,id' });
-        if (upsertErr) throw upsertErr;
+        if (upsertErr) {
+          const code = String((upsertErr as { code?: string }).code || '').toUpperCase();
+          const msg = String(upsertErr.message || '').toLowerCase();
+          if (useSoftDelete && (code === '42703' || code === 'PGRST204' || msg.includes('deleted_at'))) {
+            this.customRoadmapsTombstonesReady.set(false);
+            const fallbackRows = rows.map(({ deleted_at: _removed, ...rest }) => rest);
+            const { error: retryErr } = await this.client
+              .from('custom_roadmaps')
+              .upsert(fallbackRows, { onConflict: 'user_id,id' });
+            if (retryErr) throw retryErr;
+          } else {
+            throw upsertErr;
+          }
+        }
       }
 
-      // Remove any rows deleted locally
-      const keepIds = new Set(rows.map((r) => String(r['id'])));
-      const { data: existingRows, error: listErr } = await this.client
-        .from('custom_roadmaps')
-        .select('id')
-        .eq('user_id', userId);
-
-      if (!listErr && existingRows) {
-        const toDelete = existingRows
-          .map((r) => String(r.id))
-          .filter((id) => !keepIds.has(id));
-        if (toDelete.length) {
-          await this.client
-            .from('custom_roadmaps')
-            .delete()
-            .eq('user_id', userId)
-            .in('id', toDelete);
+      // Only remove roadmaps explicitly deleted by the student on this client (soft-delete tombstone when Migration 005 is ready)
+      const explicitDeletes = deletedRoadmapIds.filter((id) => Boolean(id && id.trim()));
+      if (explicitDeletes.length > 0) {
+        for (const roadmapId of explicitDeletes) {
+          await this.deleteCustomRoadmapRow(userId, roadmapId);
         }
       }
 
@@ -1355,6 +1737,23 @@ export class SupabaseService {
     if (!this.client || !this.customRoadmapsTableReady()) return false;
     if (!this.isOnline()) return false;
     try {
+      if (this.customRoadmapsTombstonesReady()) {
+        const { error: softErr } = await this.client
+          .from('custom_roadmaps')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('user_id', userId)
+          .eq('id', roadmapId);
+        if (!softErr) return true;
+
+        const code = String((softErr as { code?: string }).code || '').toUpperCase();
+        const msg = String(softErr.message || '').toLowerCase();
+        if (code === '42703' || code === 'PGRST204' || msg.includes('deleted_at')) {
+          this.customRoadmapsTombstonesReady.set(false);
+        } else {
+          return false;
+        }
+      }
+
       const { error } = await this.client
         .from('custom_roadmaps')
         .delete()

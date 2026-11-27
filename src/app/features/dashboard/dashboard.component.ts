@@ -70,7 +70,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
                   />
                 </svg>
                 <div class="ring-center tabular">
-                  <strong>{{ store.isAuthenticated() ? store.overallProgressPct() + '%' : '5 Free' }}</strong>
+                  <strong>{{ store.isAuthenticated() ? store.overallProgressPct() + '%' : store.guestPreviewLessonIds().size + ' Free' }}</strong>
                   <span>{{ store.isAuthenticated() ? 'Mastery' : 'Previews' }}</span>
                 </div>
               </div>
@@ -83,7 +83,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
                     {{ store.totalLessonsCount() }} structured lessons
                   }
                 </strong>
-                <p>Across 5 core software engineering tracks</p>
+                <p>Across {{ store.subjects().length }} core software engineering tracks</p>
               </div>
             </div>
 
@@ -160,7 +160,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
           <article class="stat-card">
             <span class="stat-label">Completed Lessons</span>
             <strong class="tabular">{{ store.completedLessonsCount() }}/{{ store.totalLessonsCount() }}</strong>
-            <span class="stat-note">Across 5 core tracks</span>
+            <span class="stat-note">Across {{ store.subjects().length }} core tracks</span>
           </article>
 
           <article class="stat-card">
@@ -179,7 +179,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
         <aside class="guest-preview-banner" aria-label="Guest Preview Notice">
           <div class="guest-preview-copy">
             <span class="eyebrow">Guest Preview Mode · وضع الزائر المجاني</span>
-            <h3>Explore all 5 tracks &amp; try the first lesson of each track for free</h3>
+            <h3>Explore all {{ store.subjects().length }} tracks &amp; try the first lesson of each track for free</h3>
             <p dir="auto">
               يمكنك تصفح كل المسارات والخريطة التعليمية وفتح أول درس من كل تراك مجاناً. سجّل دخولك أو أنشئ حساب طالب مجاني لفتح باقي الدروس، حفظ تقدمك على السحابة، وإنشاء خرائطك المخصصة.
             </p>
@@ -245,7 +245,7 @@ import { RoadmapTimelineComponent } from '../roadmap-timeline/roadmap-timeline.c
       }
 
       <div class="path-grid">
-        @for (subject of store.subjects; track subject.id) {
+        @for (subject of store.subjects(); track subject.id) {
           @let pct = store.getSubjectProgress(subject);
           @let total = subjectTotalLessons(subject);
           @let done = store.getSubjectCompletedCount(subject);
@@ -337,7 +337,7 @@ export class DashboardComponent {
       lesson: LessonItem;
     }> = [];
 
-    [...this.store.subjects, ...this.store.state().customTracks].forEach((subject) => {
+    [...this.store.subjects(), ...this.store.state().customTracks].forEach((subject) => {
       subject.levels.forEach((level) => {
         level.lessons.forEach((item) => {
           const hay = [

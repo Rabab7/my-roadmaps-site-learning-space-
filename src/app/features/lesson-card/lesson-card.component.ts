@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { OTHER_CATEGORY_ORDER, getOtherResourceSuggestions } from '../../core/data/curriculum.data';
 import type {
   CustomRoadmapOwner,
   LessonDifficulty,
@@ -211,17 +210,18 @@ interface CategoryGroup {
               <p class="learning-guide-sub">Check off each skill as you verify it:</p>
               @if (lesson().completionChecklist.length) {
                 <ul class="checklist-interactive">
-                  @for (checkText of lesson().completionChecklist; track $index) {
-                    @let cid = lesson().id + '-check-' + $index;
-                    @let checked = !!store.state().checklists[cid];
+                  @for (checkItem of lesson().completionChecklist; track store.getChecklistCanonicalId(lesson().id, checkItem, $index)) {
+                    @let cid = store.getChecklistCanonicalId(lesson().id, checkItem, $index);
+                    @let legacyCids = store.getChecklistLegacyIds(lesson().id, checkItem, $index);
+                    @let checked = store.isChecklistChecked(cid, legacyCids);
                     <li class="checklist-item checklist-row-editable" [class.is-checked]="checked">
                       <label>
                         <input
                           type="checkbox"
                           [checked]="checked"
-                          (change)="store.toggleChecklist(cid, $any($event.target).checked)"
+                          (change)="store.toggleChecklist(cid, $any($event.target).checked, legacyCids)"
                         />
-                        <span dir="auto">{{ checkText }}</span>
+                        <span dir="auto">{{ store.getChecklistText(checkItem) }}</span>
                       </label>
                       @if (customOwner(); as owner) {
                         <button
@@ -742,9 +742,10 @@ interface CategoryGroup {
 
               @if (lesson().exercises.length) {
                 <div class="practice-grid">
-                  @for (ex of lesson().exercises; track $index) {
-                    @let eid = lesson().id + '-exercise-' + $index;
-                    @let solved = !!store.state().exercises[eid];
+                  @for (ex of lesson().exercises; track store.getExerciseCanonicalId(lesson().id, ex, $index)) {
+                    @let eid = store.getExerciseCanonicalId(lesson().id, ex, $index);
+                    @let legacyEids = store.getExerciseLegacyIds(lesson().id, ex, $index);
+                    @let solved = store.isExerciseChecked(eid, legacyEids);
                     <article class="practice-card" [class.completed]="solved">
                       <div class="practice-meta">{{ ex.level }} · {{ ex.topic || lesson().title }}</div>
                       <h6 dir="auto">{{ ex.title }}</h6>
@@ -761,7 +762,7 @@ interface CategoryGroup {
                           <input
                             type="checkbox"
                             [checked]="solved"
-                            (change)="store.toggleExercise(eid, $any($event.target).checked)"
+                            (change)="store.toggleExercise(eid, $any($event.target).checked, legacyEids)"
                           />
                           <span>{{ solved ? 'Solved' : 'Mark solved' }}</span>
                         </label>
@@ -809,7 +810,7 @@ export class LessonCardComponent {
   readonly canMoveUp = input<boolean>(false);
   readonly canMoveDown = input<boolean>(false);
 
-  readonly categoryOrder = OTHER_CATEGORY_ORDER;
+  readonly categoryOrder = this.store.curriculumStore.categoryOrder;
 
   readonly guideOpen = signal(false);
   readonly resourcesOpen = signal(false);
@@ -899,7 +900,7 @@ export class LessonCardComponent {
     const les = this.lesson();
     const suggestions = this.customOwner()
       ? []
-      : getOtherResourceSuggestions(les).map((r) => ({
+      : this.store.curriculumStore.getOtherResourceSuggestions(les).map((r) => ({
           ...r,
           trackId: `${les.id}-other-${r.id}`,
           legacyIds: [],
@@ -930,7 +931,7 @@ export class LessonCardComponent {
 
   readonly activeOtherCategories = computed(() => {
     const items = this.allOtherItems();
-    return OTHER_CATEGORY_ORDER.filter((cat) => items.some((r) => r.type === cat));
+    return this.categoryOrder.filter((cat) => items.some((r) => r.type === cat));
   });
 
   private readonly filteredOtherItems = computed(() => {
@@ -956,7 +957,7 @@ export class LessonCardComponent {
   readonly englishOtherGroups = computed<CategoryGroup[]>(() => this.groupByCategory('English'));
 
   private groupMainByCategory(items: TrackedResourceItem[]): CategoryGroup[] {
-    return OTHER_CATEGORY_ORDER.map((cat) => ({
+    return this.categoryOrder.map((cat) => ({
       category: cat,
       items: items.filter((r) => r.type === cat),
     })).filter((g) => g.items.length > 0);
@@ -964,7 +965,7 @@ export class LessonCardComponent {
 
   private groupByCategory(lang: ResourceLanguage): CategoryGroup[] {
     const list = this.filteredOtherItems().filter((r) => r.language === lang);
-    return OTHER_CATEGORY_ORDER.map((cat) => ({
+    return this.categoryOrder.map((cat) => ({
       category: cat,
       items: list.filter((r) => r.type === cat),
     })).filter((g) => g.items.length > 0);

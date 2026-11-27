@@ -81,10 +81,11 @@ interface RoadmapCardItem {
                 class="sync-pill"
                 [class.is-synced]="store.supabase.syncStatus() === 'synced'"
                 [class.is-unsaved]="store.supabase.syncStatus() === 'unsaved' || store.supabase.syncStatus() === 'syncing' || store.supabase.syncStatus() === 'loading'"
+                [class.is-reconciling]="store.supabase.syncStatus() === 'reconciling' || store.syncStatusTone() === 'retrying'"
                 [class.is-offline]="store.supabase.syncStatus() === 'offline'"
-                [class.is-error]="store.supabase.syncStatus() === 'error'"
+                [class.is-error]="store.supabase.syncStatus() === 'error' && store.syncStatusTone() !== 'retrying'"
               >
-                {{ syncStatusLabel() }}
+                {{ store.syncStatusLabel() }}
               </span>
               <app-user-menu placement="topbar" />
             </div>
@@ -185,7 +186,7 @@ interface RoadmapCardItem {
           <div class="section-heading">
             <div>
               <p class="eyebrow">Official Tracks · المسارات الأساسية</p>
-              <h2>Official Curriculum Roadmaps (5)</h2>
+              <h2>Official Curriculum Roadmaps ({{ store.subjects().length }})</h2>
             </div>
           </div>
 
@@ -393,7 +394,7 @@ export class MyLearningComponent {
   readonly stats = this.store.combinedLearningStats;
 
   readonly officialCards = computed<RoadmapCardItem[]>(() =>
-    this.store.subjects.map((subj) => this.buildSubjectCard(subj, 'official')),
+    this.store.subjects().map((subj) => this.buildSubjectCard(subj, 'official')),
   );
 
   readonly customCards = computed<RoadmapCardItem[]>(() => {
@@ -404,7 +405,7 @@ export class MyLearningComponent {
       cards.push(this.buildSubjectCard(track, 'customTrack'));
     }
 
-    for (const subj of this.store.subjects) {
+    for (const subj of this.store.subjects()) {
       const rm = state.customRoadmaps[subj.id as SubjectId];
       if (!rm) continue;
       const hasAny = rm.levels.length > 0 || Boolean(rm.title || rm.description || rm.roadmapUrl);
@@ -414,25 +415,6 @@ export class MyLearningComponent {
 
     return cards;
   });
-
-  syncStatusLabel(): string {
-    switch (this.store.supabase.syncStatus()) {
-      case 'loading':
-        return 'Loading cloud...';
-      case 'syncing':
-        return 'Syncing...';
-      case 'synced':
-        return 'Synced to cloud';
-      case 'unsaved':
-        return 'Unsaved changes';
-      case 'offline':
-        return 'Offline (queued)';
-      case 'error':
-        return 'Sync failed';
-      default:
-        return 'Local';
-    }
-  }
 
   onEscape(): void {
     if (this.store.mobileMenuOpen()) {

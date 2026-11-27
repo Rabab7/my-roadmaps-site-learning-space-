@@ -1,4 +1,20 @@
-import { SUBJECTS } from '../data/curriculum.data';
+import { SUBJECTS } from '../data/curriculum.data.js';
+import type { LessonItem, SubjectItem } from '../models/curriculum.models.js';
+
+/**
+ * Future-safe eligibility check: static curriculum lessons are all published;
+ * if dynamic curriculum metadata introduces status/isPublished later, only published lessons qualify.
+ */
+export function isLessonEligibleForGuestPreview(
+  lesson: LessonItem & { isPublished?: boolean; status?: string },
+): boolean {
+  if (!lesson?.id) return false;
+  if (lesson.isPublished === false) return false;
+  if (typeof lesson.status === 'string' && lesson.status.toLowerCase() !== 'published') {
+    return false;
+  }
+  return true;
+}
 
 /**
  * Centralized Guest vs. Registered Student access policy.
@@ -9,14 +25,17 @@ import { SUBJECTS } from '../data/curriculum.data';
 export function buildFreePreviewLessonIds(
   freeLessonsPerTrack = 1,
   enabled = true,
+  subjects: readonly SubjectItem[] = SUBJECTS,
 ): Set<string> {
-  if (!enabled || freeLessonsPerTrack <= 0) {
+  if (!enabled || !Number.isFinite(freeLessonsPerTrack) || freeLessonsPerTrack <= 0) {
     return new Set<string>();
   }
   const limit = Math.max(0, Math.min(3, Math.floor(freeLessonsPerTrack)));
   const ids = new Set<string>();
-  for (const subject of SUBJECTS) {
-    const orderedLessons = subject.levels.flatMap((lvl) => lvl.lessons);
+  for (const subject of subjects) {
+    const orderedLessons = subject.levels
+      .flatMap((lvl) => lvl.lessons)
+      .filter((lesson) => isLessonEligibleForGuestPreview(lesson));
     for (const lesson of orderedLessons.slice(0, limit)) {
       if (lesson?.id) {
         ids.add(lesson.id);

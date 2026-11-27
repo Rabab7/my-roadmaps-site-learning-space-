@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { SUBJECTS } from '../../src/app/core/data/curriculum.data.js';
+import type { SubjectItem } from '../../src/app/core/models/curriculum.models.js';
 import {
   JsonBodyError,
   getAdminIdsSet,
@@ -11,6 +11,15 @@ import {
   verifySuperAdmin,
   type VerifiedAdminContext,
 } from '../../server-lib/admin-auth.js';
+import {
+  getOfficialCurriculum,
+  getStaticCurriculumSnapshot,
+} from '../../server-lib/curriculum-store.js';
+import {
+  countCanonicalChecklists,
+  countCanonicalExercises,
+  countCanonicalResources,
+} from '../../src/app/core/utils/progress-identity.js';
 
 export type StudentStatusFilter = 'all' | 'active' | 'unconfirmed' | 'suspended';
 
@@ -234,6 +243,64 @@ async function fetchSingleProgressSafe(
   };
 }
 
+async function fetchActiveStudentRoadmapsDetailSafe(
+  supabaseAdmin: SupabaseClient,
+  userId: string,
+): Promise<{ data: Array<Record<string, unknown>>; error: unknown }> {
+  const withDeleted = await supabaseAdmin
+    .from('custom_roadmaps')
+    .select('id, kind, title, subject_id, description, roadmap_url, levels, updated_at, deleted_at')
+    .eq('user_id', userId);
+  if (!withDeleted.error) {
+    return {
+      data: ((withDeleted.data || []) as Array<Record<string, unknown>>).filter(
+        (r) => !r['deleted_at'],
+      ),
+      error: null,
+    };
+  }
+  if (!isMissingRelationOrColumnError(withDeleted.error)) {
+    return { data: [], error: withDeleted.error };
+  }
+  const fallback = await supabaseAdmin
+    .from('custom_roadmaps')
+    .select('id, kind, title, subject_id, description, roadmap_url, levels, updated_at')
+    .eq('user_id', userId);
+  return {
+    data: (fallback.data || []) as Array<Record<string, unknown>>,
+    error: fallback.error,
+  };
+}
+
+async function fetchActiveStudentRoadmapsPageSafe(
+  supabaseAdmin: SupabaseClient,
+  userIds: string[],
+): Promise<{ data: Array<Record<string, unknown>>; error: unknown }> {
+  const withDeleted = await supabaseAdmin
+    .from('custom_roadmaps')
+    .select('user_id, id, deleted_at')
+    .in('user_id', userIds);
+  if (!withDeleted.error) {
+    return {
+      data: ((withDeleted.data || []) as Array<Record<string, unknown>>).filter(
+        (r) => !r['deleted_at'],
+      ),
+      error: null,
+    };
+  }
+  if (!isMissingRelationOrColumnError(withDeleted.error)) {
+    return { data: [], error: withDeleted.error };
+  }
+  const fallback = await supabaseAdmin
+    .from('custom_roadmaps')
+    .select('user_id, id')
+    .in('user_id', userIds);
+  return {
+    data: (fallback.data || []) as Array<Record<string, unknown>>,
+    error: fallback.error,
+  };
+}
+
 async function signAvatarUrlsMap(
   supabaseAdmin: SupabaseClient,
   entries: Array<{ userId: string; avatarPath: string | null }>,
@@ -305,8 +372,9 @@ async function signAvatarUrlsMap(
 export function buildStudentTrackProgress(
   lessons: Record<string, boolean>,
   customRoadmapSubjectIds: Set<string>,
+  subjects: readonly SubjectItem[] = getStaticCurriculumSnapshot().subjects,
 ) {
-  return SUBJECTS.map((subj) => {
+  return subjects.map((subj) => {
     let totalLessons = 0;
     let completedLessons = 0;
 
@@ -385,10 +453,7 @@ export async function handleAdminStudentsRequest(
             .from('custom_resources')
             .select('id, lesson_id, name, url, language, type, description, created_at')
             .eq('user_id', requestedUserId),
-          supabaseAdmin
-            .from('custom_roadmaps')
-            .select('id, kind, title, subject_id, description, roadmap_url, levels, updated_at')
-            .eq('user_id', requestedUserId),
+          fetchActiveStudentRoadmapsDetailSafe(supabaseAdmin, requestedUserId),
         ]);
 
         if (authUserRes.error || !authUserRes.data?.user) {
@@ -451,7 +516,15 @@ export async function handleAdminStudentsRequest(
           };
         });
 
-        const trackProgress = buildStudentTrackProgress(lessons, customRoadmapSubjects);
+        const { subjects } = await getOfficialCurriculum({ supabaseAdmin, bypassCache: true });
+        const officialLessons = subjects.flatMap((subj) =>
+          subj.levels.flatMap((lvl) => lvl.lessons),
+        );
+        const trackProgress = buildStudentTrackProgress(
+          lessons,
+          customRoadmapSubjects,
+          subjects,
+        );
 
         sendJson(res, 200, {
           id: u.id,
@@ -466,9 +539,9 @@ export async function handleAdminStudentsRequest(
           suspended,
           bannedUntil,
           completedLessonsCount: countTrueFlags(lessons),
-          completedExercisesCount: countTrueFlags(exercises),
-          completedResourcesCount: countTrueFlags(resources),
-          completedChecklistsCount: countTrueFlags(checklists),
+          completedExercisesCount: countCanonicalExercises(exercises, officialLessons),
+          completedResourcesCount: countCanonicalResources(resources, officialLessons),
+          completedChecklistsCount: countCanonicalChecklists(checklists, officialLessons),
           customResourcesCount: customResList.length,
           customRoadmapsCount: roadmapsList.length,
           theme: progress?.theme || 'light',
@@ -594,10 +667,7 @@ export async function handleAdminStudentsRequest(
             .from('custom_resources')
             .select('user_id, id')
             .in('user_id', pageUserIds),
-          supabaseAdmin
-            .from('custom_roadmaps')
-            .select('user_id, id')
-            .in('user_id', pageUserIds),
+          fetchActiveStudentRoadmapsPageSafe(supabaseAdmin, pageUserIds),
           signAvatarUrlsMap(
             supabaseAdmin,
             pageItems.map((item) => ({ userId: item.id, avatarPath: item.avatarPath })),
@@ -611,11 +681,22 @@ export async function handleAdminStudentsRequest(
 
         signedAvatarMap = avatars;
 
+        const { subjects } = await getOfficialCurriculum({ supabaseAdmin, bypassCache: true });
+        const officialLessons = subjects.flatMap((subj) =>
+          subj.levels.flatMap((lvl) => lvl.lessons),
+        );
+
         (progressRes.data || []).forEach((row) => {
           progressMap.set(String(row.user_id), {
             lessons: countTrueFlags(row.lessons),
-            exercises: countTrueFlags(row.exercises),
-            resources: countTrueFlags(row.resources),
+            exercises: countCanonicalExercises(
+              (row.exercises as Record<string, boolean>) || {},
+              officialLessons,
+            ),
+            resources: countCanonicalResources(
+              (row.resources as Record<string, boolean>) || {},
+              officialLessons,
+            ),
             theme: row.theme === 'dark' ? 'dark' : 'light',
           });
         });

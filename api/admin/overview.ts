@@ -1,7 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { User } from '@supabase/supabase-js';
-import { SUBJECTS } from '../../src/app/core/data/curriculum.data.js';
-import { getAdminIdsSet, sendJson, verifySuperAdmin } from '../../server-lib/admin-auth.js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import {
+  getAdminIdsSet,
+  isMissingRelationOrColumnError,
+  sendJson,
+  verifySuperAdmin,
+} from '../../server-lib/admin-auth.js';
+import { getOfficialCurriculum } from '../../server-lib/curriculum-store.js';
+import {
+  countCanonicalExercises,
+  countCanonicalResources,
+} from '../../src/app/core/utils/progress-identity.js';
 
 function isUserSuspended(user: User): boolean {
   const bannedUntil = (user as User & { banned_until?: string | null }).banned_until;
@@ -10,20 +19,49 @@ function isUserSuspended(user: User): boolean {
   return !Number.isNaN(ts) && ts > Date.now();
 }
 
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function fetchActiveRoadmapsForOverview(supabaseAdmin: SupabaseClient) {
+  const withDeletedAt = await supabaseAdmin
+    .from('custom_roadmaps')
+    .select('user_id, id, deleted_at');
+  if (!withDeletedAt.error) {
+    return {
+      data: (withDeletedAt.data || []).filter((r) => !(r as Record<string, unknown>)['deleted_at']),
+      error: null,
+    };
+  }
+  if (!isMissingRelationOrColumnError(withDeletedAt.error)) {
+    return { data: null, error: withDeletedAt.error };
+  }
+  const fallback = await supabaseAdmin.from('custom_roadmaps').select('user_id, id');
+  return { data: fallback.data, error: fallback.error };
+}
+
+export interface AdminOverviewHandlerDeps {
+  verifyAdmin?: typeof verifySuperAdmin;
+  getAdminIds?: typeof getAdminIdsSet;
+}
+
+export async function handleAdminOverviewRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  deps: AdminOverviewHandlerDeps = {},
+): Promise<void> {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     sendJson(res, 405, { error: 'Method Not Allowed' });
     return;
   }
 
-  const ctx = await verifySuperAdmin(req, res);
+  const verifyFn = deps.verifyAdmin ?? verifySuperAdmin;
+  const getAdminsFn = deps.getAdminIds ?? getAdminIdsSet;
+
+  const ctx = await verifyFn(req, res);
   if (!ctx) return;
 
   const { supabaseAdmin } = ctx;
 
   try {
-    const adminIds = await getAdminIdsSet(supabaseAdmin);
+    const adminIds = await getAdminsFn(supabaseAdmin);
 
     const allUsers: User[] = [];
     let page = 1;
@@ -52,7 +90,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         .from('user_progress')
         .select('user_id, lessons, resources, exercises, checklists, updated_at'),
       supabaseAdmin.from('custom_resources').select('user_id, id'),
-      supabaseAdmin.from('custom_roadmaps').select('user_id, id'),
+      fetchActiveRoadmapsForOverview(supabaseAdmin),
     ]);
 
     if (profilesRes.error || progressRes.error || customResRes.error) {
@@ -90,6 +128,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
     });
 
+    const { subjects } = await getOfficialCurriculum({ supabaseAdmin, bypassCache: true });
+    const officialLessons = subjects.flatMap((subj) => subj.levels.flatMap((lvl) => lvl.lessons));
+
     let totalCompletedLessons = 0;
     let totalCompletedExercises = 0;
     let totalCompletedResources = 0;
@@ -104,8 +145,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
       studentLessonsById.set(uid, lessons);
       totalCompletedLessons += Object.values(lessons).filter(Boolean).length;
-      totalCompletedExercises += Object.values(exercises).filter(Boolean).length;
-      totalCompletedResources += Object.values(resources).filter(Boolean).length;
+      totalCompletedExercises += countCanonicalExercises(exercises, officialLessons);
+      totalCompletedResources += countCanonicalResources(resources, officialLessons);
     });
 
     const totalCustomResources = (customResRes.data || []).filter((r) =>
@@ -116,7 +157,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       ? (roadmapsRes.data || []).filter((r) => studentIds.has(String(r.user_id))).length
       : 0;
 
-    const trackEngagement = SUBJECTS.map((subj) => {
+    const trackEngagement = subjects.map((subj) => {
       const lessonIds = subj.levels.flatMap((lvl) => lvl.lessons.map((l) => l.id));
       const totalLessons = lessonIds.length;
       let totalCompletions = 0;
@@ -171,4 +212,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   } catch {
     sendJson(res, 500, { error: 'Failed to generate admin overview statistics.' });
   }
+}
+
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await handleAdminOverviewRequest(req, res);
 }

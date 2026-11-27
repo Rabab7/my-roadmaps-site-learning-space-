@@ -1,6 +1,9 @@
 import { inject, Injectable } from '@angular/core';
 import type {
   AdminAuditLogsResponse,
+  AdminCurriculumDifficultyFilter,
+  AdminCurriculumPreviewFilter,
+  AdminCurriculumResponse,
   AdminOverviewStats,
   AdminSettingsResponse,
   AdminStudentDetail,
@@ -9,6 +12,43 @@ import type {
   PlatformSettingKey,
 } from '../models/curriculum.models';
 import { SupabaseService } from './supabase.service';
+
+export interface AdminCurriculumImpactResult {
+  ok: boolean;
+  entityType: 'track' | 'level' | 'lesson';
+  targetId: string;
+  affectedLessonsCount: number;
+  studentsWithProgressCount: number;
+  customResourcesCount: number;
+}
+
+export interface AdminCurriculumMutationResult {
+  ok: boolean;
+  id?: string;
+  version?: number;
+  etag?: string;
+  publishedAt?: string;
+  isArchived?: boolean;
+  deleted?: boolean;
+  orderedIds?: string[];
+  seededTracks?: number;
+  seededLevels?: number;
+  seededLessons?: number;
+  seededMilestones?: number;
+  auditLogged?: boolean;
+}
+
+export class AdminApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly validationErrors?: string[],
+  ) {
+    super(message);
+    this.name = 'AdminApiError';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
@@ -31,9 +71,16 @@ export class AdminApiService {
       },
     });
 
-    const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+    const data = (await res.json().catch(() => null)) as
+      | (T & { error?: string; code?: string; validationErrors?: string[] })
+      | null;
     if (!res.ok) {
-      throw new Error(data?.error || `Request failed (HTTP ${res.status}).`);
+      throw new AdminApiError(
+        data?.error || `Request failed (HTTP ${res.status}).`,
+        res.status,
+        data?.code,
+        Array.isArray(data?.validationErrors) ? data.validationErrors : undefined,
+      );
     }
     if (!data) {
       throw new Error('Empty response returned by server.');
@@ -43,6 +90,48 @@ export class AdminApiService {
 
   fetchOverview(): Promise<AdminOverviewStats> {
     return this.authorizedFetch<AdminOverviewStats>('/api/admin/overview');
+  }
+
+  fetchCurriculum(options: {
+    search?: string;
+    track?: string;
+    difficulty?: AdminCurriculumDifficultyFilter;
+    preview?: AdminCurriculumPreviewFilter;
+    mode?: 'published' | 'draft';
+  } = {}): Promise<AdminCurriculumResponse> {
+    const params = new URLSearchParams();
+    if (options.search?.trim()) params.set('search', options.search.trim());
+    if (options.track && options.track !== 'all') params.set('track', options.track);
+    if (options.difficulty && options.difficulty !== 'all') {
+      params.set('difficulty', options.difficulty);
+    }
+    if (options.preview && options.preview !== 'all') params.set('preview', options.preview);
+    if (options.mode === 'draft') params.set('mode', 'draft');
+    const qs = params.toString();
+    return this.authorizedFetch<AdminCurriculumResponse>(
+      qs ? `/api/admin/curriculum?${qs}` : '/api/admin/curriculum',
+    );
+  }
+
+  mutateCurriculum<T = AdminCurriculumMutationResult>(
+    action: string,
+    payload: Record<string, unknown> = {},
+    method: 'POST' | 'PATCH' = 'POST',
+  ): Promise<T> {
+    return this.authorizedFetch<T>('/api/admin/curriculum', {
+      method,
+      body: JSON.stringify({ action, ...payload }),
+    });
+  }
+
+  checkCurriculumImpact(
+    entityType: 'track' | 'level' | 'lesson',
+    targetId: string,
+  ): Promise<AdminCurriculumImpactResult> {
+    return this.mutateCurriculum<AdminCurriculumImpactResult>('checkImpact', {
+      entityType,
+      targetId,
+    });
   }
 
   fetchStudentsPage(options: {

@@ -2,28 +2,90 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnIni
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FREE_PREVIEW_LESSON_IDS } from '../../core/config/access-policy';
-import type {
-  AdminAuditLogItem,
-  AdminInfrastructureDiagnostics,
-  AdminOverviewStats,
-  AdminPlatformSettingItem,
-  AdminStudentDetail,
-  AdminStudentSummary,
-  AnnouncementBannerConfig,
-  GuestPreviewModeConfig,
-  MaintenanceModeConfig,
-  PlatformSettingKey,
+import {
+  RESOURCE_CATEGORY_ORDER,
+  type AdminAuditLogItem,
+  type AdminCurriculumDifficultyFilter,
+  type AdminCurriculumLesson,
+  type AdminCurriculumLevel,
+  type AdminCurriculumPreviewFilter,
+  type AdminCurriculumResponse,
+  type AdminCurriculumTrack,
+  type AdminInfrastructureDiagnostics,
+  type AdminOverviewStats,
+  type AdminPlatformSettingItem,
+  type AdminStudentDetail,
+  type AdminStudentSummary,
+  type AnnouncementBannerConfig,
+  type ChecklistItem,
+  type ExerciseItem,
+  type GuestPreviewModeConfig,
+  type MaintenanceModeConfig,
+  type MilestoneItem,
+  type PlatformSettingKey,
+  type ResourceCategory,
+  type ResourceItem,
 } from '../../core/models/curriculum.models';
-import { AdminApiService } from '../../core/services/admin-api.service';
+import { AdminApiError, AdminApiService } from '../../core/services/admin-api.service';
 import { TrackerStoreService } from '../../core/services/tracker-store.service';
+import { AdminMilestoneManagerComponent } from './admin-milestone-manager.component';
+import { AdminTrackBuilderComponent } from './admin-track-builder.component';
+import {
+  createEmptyTrackBuilder,
+  hydrateTrackBuilderFromTrack,
+  type DraftTrackBuilderState,
+} from './curriculum-builder.utils';
+import { LessonPreviewComponent } from './lesson-preview.component';
 
 type AdminTab = 'overview' | 'students' | 'curriculum' | 'security';
+
+export function buildCompleteSiblingReorder(
+  fullIds: readonly string[],
+  visibleIds: readonly string[],
+  visibleIndex: number,
+  delta: -1 | 1,
+): string[] | null {
+  const nextVisibleIndex = visibleIndex + delta;
+  if (visibleIndex < 0 || nextVisibleIndex < 0 || nextVisibleIndex >= visibleIds.length) {
+    return null;
+  }
+  const fromId = visibleIds[visibleIndex];
+  const toId = visibleIds[nextVisibleIndex];
+  if (!fromId || !toId || fromId === toId) {
+    return null;
+  }
+  const result = [...fullIds];
+  const fromFullIdx = result.indexOf(fromId);
+  const toFullIdx = result.indexOf(toId);
+  if (fromFullIdx === -1 || toFullIdx === -1) {
+    return null;
+  }
+  result[fromFullIdx] = toId;
+  result[toFullIdx] = fromId;
+  return result;
+}
+
+function isValidOptionalHttpUrl(raw: string): boolean {
+  const clean = raw.trim();
+  if (!clean) return true;
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 @Component({
   selector: 'app-admin-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    LessonPreviewComponent,
+    AdminTrackBuilderComponent,
+    AdminMilestoneManagerComponent,
+  ],
   template: `
     <div class="admin-shell">
       <header class="admin-topbar">
@@ -56,7 +118,7 @@ type AdminTab = 'overview' | 'students' | 'curriculum' | 'security';
             type="button"
             class="admin-tab-btn"
             [class.active]="activeTab() === 'curriculum'"
-            (click)="activeTab.set('curriculum')"
+            (click)="selectCurriculumTab()"
           >
             Curriculum &amp; Access
           </button>
@@ -498,49 +560,1086 @@ type AdminTab = 'overview' | 'students' | 'curriculum' | 'security';
             }
           </section>
         } @else if (activeTab() === 'curriculum') {
-          <section class="admin-section" aria-label="Curriculum and Access Policy">
+          <section class="admin-section" aria-label="Curriculum Explorer, CMS &amp; Engagement Analytics">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">Curriculum &amp; Guest Preview Control</p>
-                <h2>Official Tracks &amp; Access Rules</h2>
+                <p class="eyebrow">Dynamic Curriculum CMS &amp; Engagement Explorer</p>
+                <h2>Tracks, Lessons, Milestones &amp; Publishing</h2>
+              </div>
+              <div class="admin-row-actions">
+                <div class="admin-cms-mode-switch" role="group" aria-label="Curriculum workspace mode">
+                  <button
+                    type="button"
+                    class="admin-tab-btn"
+                    [class.active]="curriculumMode() === 'published'"
+                    (click)="setCurriculumMode('published')"
+                  >
+                    Published Snapshot
+                  </button>
+                  <button
+                    type="button"
+                    class="admin-tab-btn"
+                    [class.active]="curriculumMode() === 'draft'"
+                    (click)="setCurriculumMode('draft')"
+                  >
+                    Draft Editor
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="secondary-btn"
+                  (click)="selectSecurityTab()"
+                >
+                  Guest Policy Settings
+                </button>
+                <button
+                  type="button"
+                  class="secondary-btn"
+                  [disabled]="loadingCurriculum()"
+                  (click)="loadCurriculum()"
+                >
+                  {{ loadingCurriculum() ? 'Loading...' : '↻ Refresh Curriculum' }}
+                </button>
               </div>
             </div>
 
-            <div class="auth-notice" dir="auto">
-              <strong>Current Mode (Approved Architecture):</strong>
-              المحتوى التعليمي الرسمي محفوظ بأمان في <code>curriculum.data.ts</code> للحفاظ على جميع الـ IDs والتقدم الحالي، وسيتم تفعيل تعديل ونشر الدروس من الداشبورد بمجرد اعتماد خطة الـ Curriculum CMS لاحقاً.
-            </div>
+            @if (curriculumError(); as err) {
+              <div class="auth-error" role="alert">
+                {{ err }}
+                <div class="admin-error-retry">
+                  <button type="button" class="secondary-btn" (click)="loadCurriculum()">
+                    ↻ Retry
+                  </button>
+                </div>
+              </div>
+            }
 
-            <div class="path-grid">
-              @for (subj of store.subjects; track subj.id) {
-                @let firstLesson = subj.levels[0]?.lessons?.[0];
-                @let total = trackLessonCount(subj.levels);
-                <article class="path-card" [style.--track-color]="subj.accentColor">
-                  <div class="path-card-top">
-                    <div class="path-icon tabular" [style.--track-color]="subj.accentColor">
-                      {{ subj.icon }}
-                    </div>
-                    <div>
-                      <h3>{{ subj.name }}</h3>
-                      <p>{{ subj.levels.length }} levels · {{ total }} lessons</p>
-                    </div>
-                  </div>
-                  <div class="admin-access-note">
-                    <strong>Free Guest Preview:</strong>
-                    @if (firstLesson && freeLessonIds.has(firstLesson.id)) {
-                      <span>{{ firstLesson.title }} (<code>{{ firstLesson.id }}</code>)</span>
-                    } @else {
-                      <span>None</span>
+            @if (loadingCurriculum() && !curriculum()) {
+              <div class="empty-state">Loading curriculum structure, release status, and student engagement...</div>
+            } @else if (curriculum(); as curr) {
+              <div class="admin-curriculum-policy-bar admin-cms-workflow-bar">
+                <div class="admin-curriculum-policy-copy">
+                  <div class="admin-curriculum-policy-title">
+                    <strong>Curriculum Release:</strong>
+                    <span
+                      class="admin-badge"
+                      [class.is-ok]="curr.curriculumSource === 'database'"
+                      [class.is-warn]="curr.curriculumSource !== 'database'"
+                    >
+                      {{
+                        curr.publishedVersion
+                          ? 'Published v' + curr.publishedVersion + ' (DB)'
+                          : curr.curriculumSource === 'database'
+                            ? 'Database Active'
+                            : 'Static Fallback'
+                      }}
+                    </span>
+                    <span
+                      class="admin-badge"
+                      [class.is-ok]="curr.draftMode === 'published'"
+                      [class.is-warn]="curr.draftMode === 'draft'"
+                    >
+                      {{ curr.draftMode === 'draft' ? 'Viewing Draft Workspace' : 'Viewing Published Snapshot' }}
+                    </span>
+                    @if (curr.hasUnpublishedDraftChanges) {
+                      <span class="admin-badge is-warn">Unpublished Draft Changes</span>
                     }
+                    <span
+                      class="admin-badge"
+                      [class.is-ok]="curr.guestPreviewPolicy.enabled"
+                      [class.is-danger]="!curr.guestPreviewPolicy.enabled"
+                    >
+                      {{
+                        curr.guestPreviewPolicy.enabled
+                          ? 'Guest Preview: ' + curr.guestPreviewPolicy.freeLessonsPerTrack + ' / track'
+                          : 'Guest Preview Disabled'
+                      }}
+                    </span>
                   </div>
-                  <div class="admin-access-note">
-                    <strong>Protected Student Lessons:</strong>
-                    <span>{{ MathMax(0, total - 1) }} lessons require Student Login</span>
-                  </div>
-                </article>
+                  <p>
+                    @if (curr.publishedAt) {
+                      Last published {{ formatDateTime(curr.publishedAt) }} ·
+                    }
+                    Showing {{ curr.totals.tracksCount }} active tracks and {{ curr.totals.lessonsCount }} lessons.
+                  </p>
+                </div>
+                <div class="admin-row-actions">
+                  @if (curr.migrationsReady?.curriculumTablesReady) {
+                    <button
+                      type="button"
+                      class="secondary-btn"
+                      [disabled]="cmsBusy()"
+                      (click)="seedCurriculumBaseline()"
+                    >
+                      Seed Official Baseline
+                    </button>
+                    @if (curriculumMode() === 'draft') {
+                      <button
+                        type="button"
+                        class="secondary-btn"
+                        [disabled]="cmsBusy() || !isBaselineReady()"
+                        (click)="openNewTrackEditor()"
+                      >
+                        + New Track
+                      </button>
+                      <button
+                        type="button"
+                        class="secondary-btn"
+                        [disabled]="!isBaselineReady()"
+                        (click)="showMilestonesEditor.set(!showMilestonesEditor())"
+                      >
+                        {{ showMilestonesEditor() ? 'Hide Milestones' : 'Milestones (' + (curr.milestones?.length || 0) + ')' }}
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="primary-btn"
+                      [disabled]="cmsBusy() || !isBaselineReady()"
+                      (click)="publishCurriculumDraft()"
+                    >
+                      Publish Draft Release
+                    </button>
+                  }
+                  <button type="button" class="secondary-btn" (click)="expandAllCurriculum()">
+                    Expand All
+                  </button>
+                  <button type="button" class="secondary-btn" (click)="collapseAllCurriculum()">
+                    Collapse All
+                  </button>
+                </div>
+              </div>
+
+              @if (!curr.migrationsReady?.curriculumTablesReady) {
+                <div class="auth-notice" role="status" dir="auto">
+                  <strong>Pending Migration 006 (Dynamic Curriculum CMS):</strong>
+                  جداول المنهج الديناميكي (<code>curriculum_tracks</code>، <code>curriculum_levels</code>، <code>curriculum_lessons</code>، <code>curriculum_milestones</code>، <code>curriculum_releases</code>) لم يتم تطبيقها بعد على Supabase. الاستعراض الحالي يعمل بالمنهج الثابت الآمن، وسيتم تفعيل التعديل والنشر فور تنفيذ ملف <code>supabase/migrations/006_dynamic_curriculum.sql</code>.
+                </div>
+              } @else if (!isBaselineReady()) {
+                <div class="auth-notice" role="status">
+                  <strong>Official Baseline Seeding Required:</strong>
+                  Dynamic curriculum tables are ready, but the official baseline tracks, levels, lessons, and milestones are not completely seeded yet. Click <strong>Seed Official Baseline</strong> before creating, editing, reordering, or publishing curriculum items.
+                </div>
               }
-            </div>
+
+              @if (curriculumMode() === 'draft' && curr.migrationsReady?.curriculumTablesReady) {
+                <div class="admin-cms-draft-bar">
+                  <span>
+                    Draft edits stay isolated in draft tables until you click <strong>Publish Draft Release</strong>.
+                  </span>
+                  <label class="admin-checkbox-row">
+                    <input
+                      type="checkbox"
+                      [checked]="showArchivedInDraft()"
+                      (change)="showArchivedInDraft.set($any($event.target).checked)"
+                    />
+                    <span>
+                      Show archived items
+                      ({{ (curr.archivedCounts?.tracks || 0) + (curr.archivedCounts?.levels || 0) + (curr.archivedCounts?.lessons || 0) + (curr.archivedCounts?.milestones || 0) }})
+                    </span>
+                  </label>
+                </div>
+              }
+
+              @if (!curr.dataStatus.engagementDataReady) {
+                <div class="auth-notice" role="status">
+                  <strong>Engagement Data Unavailable:</strong>
+                  Student progress metrics could not be loaded right now; curriculum structure and guest access rules remain active.
+                </div>
+              }
+
+              @if (showMilestonesEditor() && curr.migrationsReady?.curriculumTablesReady && isBaselineReady()) {
+                <app-admin-milestone-manager
+                  [tracks]="curr.tracks"
+                  [milestones]="curr.milestones || []"
+                  [isDraftMode]="curriculumMode() === 'draft'"
+                  [baselineReady]="isBaselineReady()"
+                  [showArchived]="showArchivedInDraft()"
+                  [busy]="cmsBusy()"
+                  (mutated)="loadCurriculum()"
+                  (reorderRequested)="moveMilestoneOrder($event.index, $event.delta)"
+                />
+              }
+
+              <div class="stats-grid admin-curriculum-stats">
+                <article class="stat-card">
+                  <span class="stat-label">Official Structure</span>
+                  <strong class="tabular">{{ curr.totals.lessonsCount }}</strong>
+                  <span class="stat-note">
+                    {{ curr.totals.tracksCount }} tracks · {{ curr.totals.levelsCount }} levels
+                  </span>
+                </article>
+                <article class="stat-card">
+                  <span class="stat-label">Free Guest Previews</span>
+                  <strong class="tabular">{{ curr.totals.freePreviewLessonsCount }}</strong>
+                  <span class="stat-note">
+                    {{ curr.totals.protectedLessonsCount }} lessons require student login
+                  </span>
+                </article>
+                <article class="stat-card">
+                  <span class="stat-label">Student Completions</span>
+                  <strong class="tabular">{{ curr.totals.totalLessonCompletions }}</strong>
+                  <span class="stat-note">
+                    Across {{ curr.studentsWithProgressCount }} active of {{ curr.totalStudents }} students
+                  </span>
+                </article>
+                <article class="stat-card">
+                  <span class="stat-label">Explorer View</span>
+                  <strong class="tabular">{{ filteredCurriculumSummary().lessonsCount }}</strong>
+                  <span class="stat-note">
+                    {{ filteredCurriculumSummary().tracksCount }} tracks ·
+                    {{ filteredCurriculumSummary().levelsCount }} levels matching
+                  </span>
+                </article>
+              </div>
+
+              <div class="toolbar admin-curriculum-filters">
+                <input
+                  type="search"
+                  [value]="curriculumSearch()"
+                  (input)="curriculumSearch.set($any($event.target).value)"
+                  placeholder="Search tracks, levels, lesson titles, IDs, or keywords..."
+                  aria-label="Search curriculum lessons"
+                />
+                <select
+                  [value]="curriculumTrackFilter()"
+                  (change)="curriculumTrackFilter.set($any($event.target).value)"
+                  aria-label="Filter by official track"
+                >
+                  <option value="all">All Tracks</option>
+                  @for (track of curr.tracks; track track.trackId) {
+                    <option [value]="track.trackId">{{ track.trackName }}</option>
+                  }
+                </select>
+                <select
+                  [value]="curriculumDifficultyFilter()"
+                  (change)="setCurriculumDifficultyFilter($any($event.target).value)"
+                  aria-label="Filter by difficulty"
+                >
+                  <option value="all">All Difficulties</option>
+                  <option value="Beginner">Beginner</option>
+                  <option value="Intermediate">Intermediate</option>
+                  <option value="Advanced">Advanced</option>
+                </select>
+                <select
+                  [value]="curriculumPreviewFilter()"
+                  (change)="setCurriculumPreviewFilter($any($event.target).value)"
+                  aria-label="Filter by guest preview availability"
+                >
+                  <option value="all">All Access Levels</option>
+                  <option value="free">Free Guest Preview</option>
+                  <option value="protected">Protected Student Lesson</option>
+                </select>
+                @if (hasCurriculumFilters()) {
+                  <button type="button" class="secondary-btn" (click)="resetCurriculumFilters()">
+                    Clear Filters
+                  </button>
+                }
+              </div>
+
+              @if (filteredCurriculumTracks().length) {
+                <div class="admin-curriculum-track-list">
+                  @for (track of filteredCurriculumTracks(); track track.trackId; let tIdx = $index; let tLast = $last) {
+                    @let trackOpen = isCurriculumTrackExpanded(track.trackId);
+                    <article
+                      class="admin-curriculum-track-card"
+                      [class.is-archived]="track.isArchived"
+                      [style.--track-color]="track.accentColor"
+                    >
+                      <button
+                        type="button"
+                        class="admin-curriculum-track-header"
+                        [attr.aria-expanded]="trackOpen"
+                        (click)="toggleCurriculumTrack(track.trackId)"
+                      >
+                        <div class="admin-curriculum-track-title">
+                          <div class="path-icon tabular" [style.--track-color]="track.accentColor">
+                            {{ track.icon }}
+                          </div>
+                          <div>
+                            <div class="admin-curriculum-track-heading-row">
+                              <h3>{{ track.trackName }}</h3>
+                              @if (track.isArchived) {
+                                <span class="admin-badge is-danger">Archived</span>
+                              }
+                              <span class="admin-badge is-ok tabular">
+                                {{ track.freePreviewCount }} Free Preview
+                              </span>
+                              <span class="admin-badge tabular">
+                                {{ track.protectedLessonsCount }} Protected
+                              </span>
+                            </div>
+                            <p>{{ track.description }}</p>
+                          </div>
+                        </div>
+
+                        <div class="admin-curriculum-track-metrics">
+                          <div class="admin-curriculum-metric-block tabular">
+                            <strong>{{ track.averageCompletionPct }}%</strong>
+                            <span>avg completion</span>
+                          </div>
+                          <div class="admin-curriculum-metric-block tabular">
+                            <strong>{{ track.totalLessonCompletions }}</strong>
+                            <span>completions</span>
+                          </div>
+                          <div class="admin-curriculum-metric-block tabular">
+                            <strong>{{ track.studentsWithProgressCount }}/{{ curr.totalStudents }}</strong>
+                            <span>active students</span>
+                          </div>
+                          <span class="chevron-icon" [class.rotated]="!trackOpen" aria-hidden="true">▾</span>
+                        </div>
+                      </button>
+
+                      @if (trackOpen) {
+                        <div class="admin-curriculum-track-body">
+                          <div class="admin-curriculum-track-subbar tabular">
+                            <span>{{ track.totalLevels }} levels · {{ track.totalLessons }} official lessons</span>
+                            @if (curr.dataStatus.customRoadmapsTableReady) {
+                              <span>{{ track.customRoadmapsCount }} student custom roadmaps</span>
+                            }
+                            @if (curr.dataStatus.customResourcesTableReady) {
+                              <span>{{ track.customResourcesCount }} student custom resources</span>
+                            }
+                            @if (curriculumMode() === 'draft' && curr.migrationsReady?.curriculumTablesReady && isBaselineReady()) {
+                              <div class="admin-cms-inline-actions">
+                                <button
+                                  type="button"
+                                  class="step-mini-btn"
+                                  [disabled]="cmsBusy() || tIdx === 0"
+                                  (click)="moveTrackOrder(tIdx, -1)"
+                                >
+                                  ↑ Move Track
+                                </button>
+                                <button
+                                  type="button"
+                                  class="step-mini-btn"
+                                  [disabled]="cmsBusy() || tLast"
+                                  (click)="moveTrackOrder(tIdx, 1)"
+                                >
+                                  ↓ Move Track
+                                </button>
+                                <button type="button" class="secondary-btn" (click)="openEditTrackEditor(track)">
+                                  Edit Track &amp; Content
+                                </button>
+                                <button type="button" class="secondary-btn" (click)="openNewLevelEditor(track.trackId)">
+                                  + Add Level
+                                </button>
+                                <button
+                                  type="button"
+                                  class="step-mini-btn"
+                                  [class.admin-danger-btn]="!track.isArchived"
+                                  [disabled]="cmsBusy()"
+                                  (click)="toggleTrackArchive(track)"
+                                >
+                                  {{ track.isArchived ? 'Restore Track' : 'Archive Track' }}
+                                </button>
+                              </div>
+                            }
+                          </div>
+
+                          @for (lvl of track.levels; track lvl.id; let lIdx = $index; let lLast = $last) {
+                            @let levelOpen = isCurriculumLevelExpanded(lvl.id);
+                            <div class="admin-curriculum-level-card" [class.is-archived]="lvl.isArchived">
+                              <button
+                                type="button"
+                                class="admin-curriculum-level-header"
+                                [attr.aria-expanded]="levelOpen"
+                                (click)="toggleCurriculumLevel(lvl.id)"
+                              >
+                                <div>
+                                  <div class="admin-curriculum-level-title-row">
+                                    <h4>{{ lvl.name }}</h4>
+                                    @if (lvl.isArchived) {
+                                      <span class="admin-badge is-danger">Archived</span>
+                                    }
+                                    @if (lvl.hasRoadmapNote) {
+                                      <span class="admin-badge is-ok">Roadmap Note</span>
+                                    }
+                                    @if (lvl.freePreviewCount > 0) {
+                                      <span class="admin-badge is-ok tabular">
+                                        {{ lvl.freePreviewCount }} Free Preview
+                                      </span>
+                                    }
+                                  </div>
+                                  <p>{{ lvl.description }}</p>
+                                </div>
+
+                                <div class="admin-curriculum-level-stats tabular">
+                                  <span>{{ lvl.lessons.length }} shown / {{ lvl.totalLessons }} lessons</span>
+                                  <span>{{ lvl.averageCompletionPct }}% avg · {{ lvl.totalLessonCompletions }} completions</span>
+                                  <span class="chevron-icon" [class.rotated]="!levelOpen" aria-hidden="true">▾</span>
+                                </div>
+                              </button>
+
+                              @if (levelOpen) {
+                                @if (curriculumMode() === 'draft' && curr.migrationsReady?.curriculumTablesReady && isBaselineReady()) {
+                                  <div class="admin-cms-level-actions">
+                                    <button
+                                      type="button"
+                                      class="step-mini-btn"
+                                      [disabled]="cmsBusy() || lIdx === 0"
+                                      (click)="moveLevelOrder(track, lIdx, -1)"
+                                    >
+                                      ↑ Level
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="step-mini-btn"
+                                      [disabled]="cmsBusy() || lLast"
+                                      (click)="moveLevelOrder(track, lIdx, 1)"
+                                    >
+                                      ↓ Level
+                                    </button>
+                                    <button type="button" class="step-mini-btn" (click)="openEditLevelEditor(track.trackId, lvl)">
+                                      Edit Level
+                                    </button>
+                                    <button type="button" class="step-mini-btn" (click)="openNewLessonEditor(track.trackId, lvl.id)">
+                                      + Add Lesson
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="step-mini-btn"
+                                      [class.admin-danger-btn]="!lvl.isArchived"
+                                      [disabled]="cmsBusy()"
+                                      (click)="toggleLevelArchive(lvl)"
+                                    >
+                                      {{ lvl.isArchived ? 'Restore Level' : 'Archive Level' }}
+                                    </button>
+                                  </div>
+                                }
+                                <div class="admin-curriculum-lessons-list">
+                                  @for (les of lvl.lessons; track les.id; let lesIdx = $index; let lesLast = $last) {
+                                    <div class="admin-curriculum-lesson-row" [class.is-archived]="les.isArchived">
+                                      <div class="admin-curriculum-lesson-main">
+                                        <div class="admin-curriculum-lesson-top">
+                                          <strong dir="auto">{{ les.title }}</strong>
+                                          <code class="admin-curriculum-lesson-id">{{ les.id }}</code>
+                                          <span class="admin-curriculum-diff-pill">{{ les.difficulty }}</span>
+                                          <span class="admin-curriculum-time tabular">{{ les.studyTime }}</span>
+                                          @if (les.isArchived) {
+                                            <span class="admin-badge is-danger">Archived</span>
+                                          }
+                                          @if (les.guestPreviewEligible) {
+                                            <span class="admin-badge is-ok">Free Guest Preview</span>
+                                          } @else {
+                                            <span class="admin-badge">Student Lesson</span>
+                                          }
+                                        </div>
+
+                                        <p class="admin-curriculum-lesson-desc" dir="auto">
+                                          {{ les.description }}
+                                        </p>
+
+                                        <div class="admin-curriculum-lesson-meta tabular">
+                                          <span>{{ les.learningOutcomesCount }} outcomes</span>
+                                          <span>{{ les.checklistCount }} checklist items</span>
+                                          <span>
+                                            {{ les.arabicResourcesCount }} AR + {{ les.englishResourcesCount }} EN resources
+                                          </span>
+                                          <span>{{ les.exercisesCount }} exercises</span>
+                                          <span>
+                                            <strong>{{ les.completedStudentsCount }}</strong>/{{ curr.totalStudents }}
+                                            students completed ({{ les.completionRatePct }}%)
+                                          </span>
+                                          @if (les.customResourcesCount > 0) {
+                                            <span>{{ les.customResourcesCount }} custom student links</span>
+                                          }
+                                        </div>
+                                      </div>
+
+                                      <div class="admin-curriculum-lesson-actions">
+                                        <button
+                                          type="button"
+                                          class="secondary-btn"
+                                          (click)="openLessonPreview(track, lvl, les, 'student')"
+                                        >
+                                          Student Preview
+                                        </button>
+                                        <button
+                                          type="button"
+                                          class="step-mini-btn"
+                                          (click)="openLessonPreview(track, lvl, les, 'guest')"
+                                        >
+                                          Guest Preview
+                                        </button>
+                                        @if (curriculumMode() === 'draft' && curr.migrationsReady?.curriculumTablesReady && isBaselineReady()) {
+                                          <button
+                                            type="button"
+                                            class="step-mini-btn"
+                                            [disabled]="cmsBusy() || lesIdx === 0"
+                                            (click)="moveLessonOrder(track.trackId, lvl, lesIdx, -1)"
+                                          >
+                                            ↑
+                                          </button>
+                                          <button
+                                            type="button"
+                                            class="step-mini-btn"
+                                            [disabled]="cmsBusy() || lesLast"
+                                            (click)="moveLessonOrder(track.trackId, lvl, lesIdx, 1)"
+                                          >
+                                            ↓
+                                          </button>
+                                          <button
+                                            type="button"
+                                            class="secondary-btn"
+                                            (click)="openEditLessonEditor(track.trackId, lvl.id, les)"
+                                          >
+                                            Edit
+                                          </button>
+                                          <button
+                                            type="button"
+                                            class="step-mini-btn"
+                                            [class.admin-danger-btn]="!les.isArchived"
+                                            [disabled]="cmsBusy()"
+                                            (click)="toggleLessonArchive(les)"
+                                          >
+                                            {{ les.isArchived ? 'Restore' : 'Archive' }}
+                                          </button>
+                                        }
+                                      </div>
+                                    </div>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          }
+                        </div>
+                      }
+                    </article>
+                  }
+                </div>
+              } @else {
+                <div class="empty-state admin-empty-students">
+                  <p>No tracks or lessons match the current curriculum filters.</p>
+                  <button type="button" class="secondary-btn" (click)="resetCurriculumFilters()">
+                    Clear Filters
+                  </button>
+                </div>
+              }
+            }
           </section>
+
+          @if (trackEditorOpen()) {
+            <div class="admin-preview-backdrop" role="presentation" (click)="closeTrackEditor()">
+              <div
+                class="admin-preview-modal admin-cms-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Track Editor"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="admin-preview-header">
+                  <div>
+                    <p class="eyebrow">Draft Curriculum CMS</p>
+                    <h2>{{ trackEditorMode() === 'create' ? 'Create New Track' : 'Edit Track' }}</h2>
+                  </div>
+                  <button type="button" class="icon-btn" (click)="closeTrackEditor()" aria-label="Close">✕</button>
+                </div>
+                <form class="admin-cms-form" [formGroup]="trackForm" (ngSubmit)="saveTrackEditor()">
+                  @if (trackEditorError(); as tErr) {
+                    <div class="auth-error" role="alert">{{ tErr }}</div>
+                  }
+                  <div class="admin-cms-form-grid">
+                    <label class="field-group">
+                      <span>Track ID (slug)</span>
+                      <input type="text" formControlName="id" placeholder="e.g. react-mastery" />
+                    </label>
+                    <label class="field-group">
+                      <span>Track Name</span>
+                      <input type="text" formControlName="name" placeholder="e.g. React & Next.js" />
+                    </label>
+                    <label class="field-group">
+                      <span>Short Name</span>
+                      <input type="text" formControlName="shortName" placeholder="e.g. React" />
+                    </label>
+                    <label class="field-group">
+                      <span>Icon Badge (2–4 chars)</span>
+                      <input type="text" formControlName="icon" placeholder="e.g. RE" maxlength="8" />
+                    </label>
+                    <label class="field-group">
+                      <span>Accent Color (#Hex)</span>
+                      <input type="text" formControlName="accentColor" placeholder="#2563eb" />
+                    </label>
+                    <label class="field-group">
+                      <span>Optional External Roadmap URL</span>
+                      <input type="url" formControlName="roadmapUrl" placeholder="https://roadmap.sh/..." />
+                    </label>
+                  </div>
+                  <label class="field-group">
+                    <span>Description</span>
+                    <textarea rows="3" formControlName="description" placeholder="Concise overview of this track"></textarea>
+                  </label>
+                  <div class="admin-cms-modal-footer">
+                    <button type="button" class="secondary-btn" (click)="closeTrackEditor()">Cancel</button>
+                    <button type="submit" class="primary-btn" [disabled]="cmsBusy()">
+                      {{ cmsBusy() ? 'Saving...' : 'Save Track' }}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          }
+
+          @if (levelEditorOpen()) {
+            <div class="admin-preview-backdrop" role="presentation" (click)="closeLevelEditor()">
+              <div
+                class="admin-preview-modal admin-cms-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Level Editor"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="admin-preview-header">
+                  <div>
+                    <p class="eyebrow">Draft Curriculum CMS</p>
+                    <h2>{{ levelEditorMode() === 'create' ? 'Add Level' : 'Edit Level' }}</h2>
+                  </div>
+                  <button type="button" class="icon-btn" (click)="closeLevelEditor()" aria-label="Close">✕</button>
+                </div>
+                <form class="admin-cms-form" [formGroup]="levelForm" (ngSubmit)="saveLevelEditor()">
+                  <div class="admin-cms-form-grid">
+                    <label class="field-group">
+                      <span>Level ID (slug)</span>
+                      <input type="text" formControlName="id" placeholder="e.g. js-l4" />
+                    </label>
+                    <label class="field-group">
+                      <span>Level Name</span>
+                      <input type="text" formControlName="name" placeholder="e.g. Level 4: Architecture" />
+                    </label>
+                  </div>
+                  <label class="field-group">
+                    <span>Description</span>
+                    <textarea rows="3" formControlName="description" placeholder="What students learn in this level"></textarea>
+                  </label>
+                  <div class="admin-cms-modal-footer">
+                    <button type="button" class="secondary-btn" (click)="closeLevelEditor()">Cancel</button>
+                    <button type="submit" class="primary-btn" [disabled]="cmsBusy() || levelForm.invalid">
+                      {{ cmsBusy() ? 'Saving...' : 'Save Level' }}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          }
+
+          @if (milestoneEditorOpen()) {
+            <div class="admin-preview-backdrop" role="presentation" (click)="closeMilestoneEditor()">
+              <div
+                class="admin-preview-modal admin-cms-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Milestone Editor"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="admin-preview-header">
+                  <div>
+                    <p class="eyebrow">Roadmap Timeline CMS</p>
+                    <h2>{{ milestoneEditorMode() === 'create' ? 'Add Milestone' : 'Edit Milestone' }}</h2>
+                  </div>
+                  <button type="button" class="icon-btn" (click)="closeMilestoneEditor()" aria-label="Close">✕</button>
+                </div>
+                <form class="admin-cms-form" [formGroup]="milestoneForm" (ngSubmit)="saveMilestoneEditor()">
+                  <div class="admin-cms-form-grid">
+                    <label class="field-group">
+                      <span>Milestone ID</span>
+                      <input type="text" formControlName="id" placeholder="e.g. stage-7" />
+                    </label>
+                    <label class="field-group">
+                      <span>Stage Label</span>
+                      <input type="text" formControlName="stage" placeholder="e.g. Stage 7" />
+                    </label>
+                    <label class="field-group">
+                      <span>Title</span>
+                      <input type="text" formControlName="title" placeholder="Milestone heading" />
+                    </label>
+                    <label class="field-group">
+                      <span>Primary Target Track ID</span>
+                      <input type="text" formControlName="target" placeholder="e.g. js" />
+                    </label>
+                    <label class="field-group">
+                      <span>Secondary Target Track ID (optional)</span>
+                      <input type="text" formControlName="secondaryTarget" placeholder="e.g. ts" />
+                    </label>
+                    <label class="field-group">
+                      <span>Next Stage ID (optional)</span>
+                      <input type="text" formControlName="next" placeholder="e.g. stage-8" />
+                    </label>
+                    <label class="field-group">
+                      <span>Required Lesson IDs (comma-separated)</span>
+                      <input type="text" formControlName="requiredText" placeholder="js1-1, js1-2" />
+                    </label>
+                    <label class="field-group">
+                      <span>Recommended Lesson IDs (comma-separated)</span>
+                      <input type="text" formControlName="recommendedText" placeholder="ts1-1" />
+                    </label>
+                    <label class="field-group">
+                      <span>Prerequisite Milestone IDs (comma-separated)</span>
+                      <input type="text" formControlName="prerequisitesText" placeholder="stage-1" />
+                    </label>
+                    <label class="field-group">
+                      <span>Skills (comma-separated)</span>
+                      <input type="text" formControlName="skillsText" placeholder="Closures, Async JS" />
+                    </label>
+                  </div>
+                  <label class="field-group">
+                    <span>Parallel Recommendations (one per line)</span>
+                    <textarea rows="2" formControlName="parallelText" placeholder="One parallel track or recommendation per line"></textarea>
+                  </label>
+                  <label class="field-group">
+                    <span>Description</span>
+                    <textarea rows="3" formControlName="description" placeholder="Milestone summary"></textarea>
+                  </label>
+                  <div class="admin-cms-modal-footer">
+                    <button type="button" class="secondary-btn" (click)="closeMilestoneEditor()">Cancel</button>
+                    <button type="submit" class="primary-btn" [disabled]="cmsBusy() || milestoneForm.invalid">
+                      {{ cmsBusy() ? 'Saving...' : 'Save Milestone' }}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          }
+
+          @if (lessonEditorOpen()) {
+            <div class="admin-preview-backdrop" role="presentation" (click)="closeLessonEditor()">
+              <div
+                class="admin-preview-modal admin-cms-modal is-wide"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Lesson Editor"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="admin-preview-header">
+                  <div>
+                    <p class="eyebrow">Draft Lesson CMS (Preserves Stable Progress IDs)</p>
+                    <h2>{{ lessonEditorMode() === 'create' ? 'Create Lesson' : 'Edit Lesson' }}</h2>
+                  </div>
+                  <div class="admin-row-actions">
+                    <button type="button" class="secondary-btn" (click)="previewEditedLesson()">
+                      Preview Draft Lesson
+                    </button>
+                    <button type="button" class="icon-btn" (click)="closeLessonEditor()" aria-label="Close">✕</button>
+                  </div>
+                </div>
+
+                <form class="admin-cms-form admin-cms-scroll-body" [formGroup]="lessonForm" (ngSubmit)="saveLessonEditor()">
+                  <div class="admin-cms-form-grid">
+                    <label class="field-group">
+                      <span>Lesson ID (immutable once created)</span>
+                      <input type="text" formControlName="id" placeholder="e.g. js1-15" />
+                    </label>
+                    <label class="field-group">
+                      <span>Lesson Title</span>
+                      <input type="text" formControlName="title" placeholder="Lesson title" />
+                    </label>
+                    <label class="field-group">
+                      <span>Difficulty</span>
+                      <select formControlName="difficulty">
+                        <option value="Beginner">Beginner</option>
+                        <option value="Intermediate">Intermediate</option>
+                        <option value="Advanced">Advanced</option>
+                      </select>
+                    </label>
+                    <label class="field-group">
+                      <span>Estimated Study Time</span>
+                      <input type="text" formControlName="studyTime" placeholder="e.g. 45 min" />
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span>Description</span>
+                    <textarea rows="2" formControlName="description" dir="auto"></textarea>
+                  </label>
+
+                  <div class="admin-cms-form-grid">
+                    <label class="field-group">
+                      <span>Keywords (comma-separated)</span>
+                      <input type="text" formControlName="keywordsText" placeholder="closures, scope, functions" />
+                    </label>
+                    <label class="field-group">
+                      <span>Learning Outcomes (one per line)</span>
+                      <textarea rows="3" formControlName="learningOutcomesText" dir="auto"></textarea>
+                    </label>
+                  </div>
+
+                  <div class="admin-cms-subpanel">
+                    <div class="admin-panel-head">
+                      <div>
+                        <h4>Completion Checklist ({{ lessonChecklistDraft().length }})</h4>
+                        <p class="admin-subcopy">Existing items keep their canonical progress IDs.</p>
+                      </div>
+                      <button type="button" class="step-mini-btn" (click)="addDraftChecklistRow()">
+                        + Add Checklist Item
+                      </button>
+                    </div>
+                    <div class="admin-cms-rows">
+                      @for (chk of lessonChecklistDraft(); track $index) {
+                        <div class="admin-cms-inline-row">
+                          <input
+                            type="text"
+                            [value]="chk.text"
+                            dir="auto"
+                            placeholder="Checklist step..."
+                            (input)="updateDraftChecklistText($index, $any($event.target).value)"
+                          />
+                          <code class="admin-curriculum-lesson-id">{{ chk.id || 'new-id' }}</code>
+                          <button
+                            type="button"
+                            class="step-mini-btn admin-danger-btn"
+                            (click)="removeDraftChecklistRow($index)"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="admin-cms-subpanel">
+                    <div class="admin-panel-head">
+                      <div>
+                        <h4>Arabic Resources ({{ lessonArResourcesDraft().length }})</h4>
+                        <p class="admin-subcopy">New resources receive explicit empty legacy aliases so positional keys never collide.</p>
+                      </div>
+                      <button type="button" class="step-mini-btn" (click)="addDraftResourceRow('ar')">
+                        + Add Arabic Resource
+                      </button>
+                    </div>
+                    <div class="admin-cms-rows">
+                      @for (res of lessonArResourcesDraft(); track $index) {
+                        <div class="admin-cms-resource-card">
+                          <div class="admin-cms-form-grid">
+                            <input
+                              type="text"
+                              [value]="res.title || ''"
+                              dir="auto"
+                              placeholder="Resource title"
+                              (input)="updateDraftResourceField('ar', $index, 'title', $any($event.target).value)"
+                            />
+                            <input
+                              type="url"
+                              [value]="res.url || ''"
+                              placeholder="https://..."
+                              (input)="updateDraftResourceField('ar', $index, 'url', $any($event.target).value)"
+                            />
+                            <input
+                              type="text"
+                              [value]="res.author || ''"
+                              placeholder="Author / Channel"
+                              (input)="updateDraftResourceField('ar', $index, 'author', $any($event.target).value)"
+                            />
+                            <select
+                              [value]="res.type || 'Articles & Tutorials'"
+                              (change)="updateDraftResourceField('ar', $index, 'type', $any($event.target).value)"
+                            >
+                              @for (cat of resourceCategories; track cat) {
+                                <option [value]="cat">{{ cat }}</option>
+                              }
+                            </select>
+                            <input
+                              type="text"
+                              [value]="res.format || ''"
+                              placeholder="Format (Video, Article...)"
+                              (input)="updateDraftResourceField('ar', $index, 'format', $any($event.target).value)"
+                            />
+                            <input
+                              type="text"
+                              [value]="res.why || ''"
+                              dir="auto"
+                              placeholder="Why this resource helps"
+                              (input)="updateDraftResourceField('ar', $index, 'why', $any($event.target).value)"
+                            />
+                          </div>
+                          <div class="admin-cms-row-meta">
+                            <code class="admin-curriculum-lesson-id">{{ res.id || 'new-resource-id' }}</code>
+                            <button
+                              type="button"
+                              class="step-mini-btn admin-danger-btn"
+                              (click)="removeDraftResourceRow('ar', $index)"
+                            >
+                              Remove Resource
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="admin-cms-subpanel">
+                    <div class="admin-panel-head">
+                      <div>
+                        <h4>English Resources ({{ lessonEnResourcesDraft().length }})</h4>
+                      </div>
+                      <button type="button" class="step-mini-btn" (click)="addDraftResourceRow('en')">
+                        + Add English Resource
+                      </button>
+                    </div>
+                    <div class="admin-cms-rows">
+                      @for (res of lessonEnResourcesDraft(); track $index) {
+                        <div class="admin-cms-resource-card">
+                          <div class="admin-cms-form-grid">
+                            <input
+                              type="text"
+                              [value]="res.title || ''"
+                              placeholder="Resource title"
+                              (input)="updateDraftResourceField('en', $index, 'title', $any($event.target).value)"
+                            />
+                            <input
+                              type="url"
+                              [value]="res.url || ''"
+                              placeholder="https://..."
+                              (input)="updateDraftResourceField('en', $index, 'url', $any($event.target).value)"
+                            />
+                            <input
+                              type="text"
+                              [value]="res.author || ''"
+                              placeholder="Author / Site"
+                              (input)="updateDraftResourceField('en', $index, 'author', $any($event.target).value)"
+                            />
+                            <select
+                              [value]="res.type || 'Official Documentation'"
+                              (change)="updateDraftResourceField('en', $index, 'type', $any($event.target).value)"
+                            >
+                              @for (cat of resourceCategories; track cat) {
+                                <option [value]="cat">{{ cat }}</option>
+                              }
+                            </select>
+                            <input
+                              type="text"
+                              [value]="res.format || ''"
+                              placeholder="Format (Docs, Guide...)"
+                              (input)="updateDraftResourceField('en', $index, 'format', $any($event.target).value)"
+                            />
+                            <input
+                              type="text"
+                              [value]="res.why || ''"
+                              placeholder="Why this resource helps"
+                              (input)="updateDraftResourceField('en', $index, 'why', $any($event.target).value)"
+                            />
+                          </div>
+                          <div class="admin-cms-row-meta">
+                            <code class="admin-curriculum-lesson-id">{{ res.id || 'new-resource-id' }}</code>
+                            <button
+                              type="button"
+                              class="step-mini-btn admin-danger-btn"
+                              (click)="removeDraftResourceRow('en', $index)"
+                            >
+                              Remove Resource
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="admin-cms-subpanel">
+                    <div class="admin-panel-head">
+                      <div>
+                        <h4>Exercises ({{ lessonExercisesDraft().length }})</h4>
+                      </div>
+                      <button type="button" class="step-mini-btn" (click)="addDraftExerciseRow()">
+                        + Add Exercise
+                      </button>
+                    </div>
+                    <div class="admin-cms-rows">
+                      @for (ex of lessonExercisesDraft(); track $index) {
+                        <div class="admin-cms-resource-card">
+                          <div class="admin-cms-form-grid">
+                            <input
+                              type="text"
+                              [value]="ex.title || ''"
+                              placeholder="Exercise title"
+                              (input)="updateDraftExerciseField($index, 'title', $any($event.target).value)"
+                            />
+                            <select
+                              [value]="ex.level || 'Easy'"
+                              (change)="updateDraftExerciseField($index, 'level', $any($event.target).value)"
+                            >
+                              <option value="Easy">Easy</option>
+                              <option value="Medium">Medium</option>
+                              <option value="Hard">Hard</option>
+                            </select>
+                            <input
+                              type="text"
+                              [value]="ex.topic || ''"
+                              placeholder="Topic"
+                              (input)="updateDraftExerciseField($index, 'topic', $any($event.target).value)"
+                            />
+                            <input
+                              type="url"
+                              [value]="ex.url || ''"
+                              placeholder="https://... (optional)"
+                              (input)="updateDraftExerciseField($index, 'url', $any($event.target).value)"
+                            />
+                          </div>
+                          <textarea
+                            rows="2"
+                            [value]="ex.description || ''"
+                            dir="auto"
+                            placeholder="Exercise instructions"
+                            (input)="updateDraftExerciseField($index, 'description', $any($event.target).value)"
+                          ></textarea>
+                          <div class="admin-cms-row-meta">
+                            <code class="admin-curriculum-lesson-id">{{ ex.id || 'new-exercise-id' }}</code>
+                            <button
+                              type="button"
+                              class="step-mini-btn admin-danger-btn"
+                              (click)="removeDraftExerciseRow($index)"
+                            >
+                              Remove Exercise
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  @if (lessonEditorErrors().length) {
+                    <div class="auth-error" role="alert">
+                      <strong>Please fix the following before saving:</strong>
+                      <ul>
+                        @for (err of lessonEditorErrors(); track $index) {
+                          <li>{{ err }}</li>
+                        }
+                      </ul>
+                    </div>
+                  }
+
+                  <div class="admin-cms-modal-footer">
+                    <button type="button" class="secondary-btn" (click)="closeLessonEditor()">Cancel</button>
+                    <button type="submit" class="primary-btn" [disabled]="cmsBusy()">
+                      {{ cmsBusy() ? 'Saving...' : 'Save Lesson to Draft' }}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          }
+
+          @if (nestedTrackBuilderState(); as builderInitial) {
+            <app-admin-track-builder
+              [initialState]="builderInitial"
+              [allTracks]="curriculum()?.tracks || []"
+              [publishedVersion]="curriculum()?.publishedVersion ?? null"
+              [busy]="cmsBusy()"
+              (closed)="closeNestedTrackBuilder()"
+              (savedDraftChanged)="onNestedBuilderSaved($event)"
+              (previewLessonRequested)="openNestedLessonPreview($event)"
+            />
+          }
+
+          @if (previewTarget(); as target) {
+            <app-admin-lesson-preview
+              [item]="target.lesson"
+              [trackName]="target.track.trackName"
+              [trackAccentColor]="target.track.accentColor"
+              [levelName]="target.level.name"
+              [totalStudents]="curriculum()?.totalStudents || 0"
+              [guestPreviewEnabled]="curriculum()?.guestPreviewPolicy?.enabled ?? true"
+              [freeLessonsPerTrack]="curriculum()?.guestPreviewPolicy?.freeLessonsPerTrack ?? 1"
+              [initialAudience]="target.audience"
+              (closed)="closeLessonPreview()"
+            />
+          }
         } @else {
           <section class="admin-section" aria-label="Security, Diagnostics, and Platform Settings">
             <div class="section-heading">
@@ -569,6 +1668,22 @@ type AdminTab = 'overview' | 'students' | 'curriculum' | 'security';
                 <div class="auth-notice" role="status" dir="auto">
                   <strong>Pending Migration 003:</strong>
                   جداول <code>public.platform_settings</code> و <code>public.admin_audit_logs</code> لم يتم تطبيقها بعد على Supabase. تعرض الإعدادات حالياً القيم الافتراضية الآمنة، وسيتم تفعيل الحفظ الدائم وسجل المراجعة فور اعتماد وتشغيل ملف <code>supabase/migrations/003_platform_settings_and_audit_logs.sql</code>.
+                </div>
+              }
+
+              @if (!(diag.database.migration005ProgressCasReady && diag.database.migration005CustomRoadmapsTombstoneReady) || !diag.database.migration006CurriculumTablesReady) {
+                <div class="auth-notice" role="status" dir="auto">
+                  <strong>Pending Phase 2B.2b Migrations (005 / 006):</strong>
+                  @if (!(diag.database.migration005ProgressCasReady && diag.database.migration005CustomRoadmapsTombstoneReady)) {
+                    <span>
+                      ملف <code>supabase/migrations/005_progress_sync_and_tombstones.sql</code> غير مطبق بعد (المزامنة تعمل بالوضع التوافقي الآمن حتى التشغيل).
+                    </span>
+                  }
+                  @if (!diag.database.migration006CurriculumTablesReady) {
+                    <span>
+                      ملف <code>supabase/migrations/006_dynamic_curriculum.sql</code> غير مطبق بعد (المنهج يستخدم النسخة الثابتة الاحتياطية حتى التشغيل).
+                    </span>
+                  }
                 </div>
               }
 
@@ -700,6 +1815,38 @@ type AdminTab = 'overview' | 'students' | 'curriculum' | 'security';
                             ? 'Verified'
                             : 'Pending Migration 003'
                         }}
+                      </span>
+                    </div>
+
+                    <div class="admin-diag-row">
+                      <div>
+                        <strong>Migration 005 (CAS Sync &amp; Tombstones)</strong>
+                        <span><code>user_progress.sync_version</code>, <code>tombstones</code> &amp; <code>custom_roadmaps.deleted_at</code></span>
+                      </div>
+                      <span
+                        class="admin-badge"
+                        [class.is-ok]="diag.database.migration005ProgressCasReady && diag.database.migration005CustomRoadmapsTombstoneReady"
+                        [class.is-warn]="!(diag.database.migration005ProgressCasReady && diag.database.migration005CustomRoadmapsTombstoneReady)"
+                      >
+                        {{
+                          diag.database.migration005ProgressCasReady && diag.database.migration005CustomRoadmapsTombstoneReady
+                            ? 'Verified'
+                            : 'Pending Migration 005'
+                        }}
+                      </span>
+                    </div>
+
+                    <div class="admin-diag-row">
+                      <div>
+                        <strong>Migration 006 (Dynamic Curriculum CMS)</strong>
+                        <span><code>curriculum_tracks</code>, <code>curriculum_levels</code>, <code>curriculum_lessons</code>, <code>curriculum_releases</code></span>
+                      </div>
+                      <span
+                        class="admin-badge"
+                        [class.is-ok]="diag.database.migration006CurriculumTablesReady"
+                        [class.is-warn]="!diag.database.migration006CurriculumTablesReady"
+                      >
+                        {{ diag.database.migration006CurriculumTablesReady ? 'Verified' : 'Pending Migration 006' }}
                       </span>
                     </div>
                   </div>
@@ -1038,7 +2185,89 @@ export class AdminDashboardComponent implements OnInit {
   readonly selectedStudent = signal<AdminStudentDetail | null>(null);
   private readonly brokenAvatarUrls = signal<Set<string>>(new Set());
 
-  readonly freeLessonIds = FREE_PREVIEW_LESSON_IDS;
+  // Phase 2B.2a & 2B.2b-B4: Curriculum Explorer, Draft CMS & Publishing
+  readonly curriculum = signal<AdminCurriculumResponse | null>(null);
+  readonly loadingCurriculum = signal(false);
+  readonly curriculumError = signal('');
+  readonly curriculumMode = signal<'published' | 'draft'>('published');
+  readonly showArchivedInDraft = signal(false);
+  readonly showMilestonesEditor = signal(true);
+  readonly cmsBusy = signal(false);
+  readonly curriculumSearch = signal('');
+  readonly curriculumTrackFilter = signal('all');
+  readonly curriculumDifficultyFilter = signal<AdminCurriculumDifficultyFilter>('all');
+  readonly curriculumPreviewFilter = signal<AdminCurriculumPreviewFilter>('all');
+  readonly expandedCurriculumTrackIds = signal<Set<string>>(new Set());
+  readonly expandedCurriculumLevelIds = signal<Set<string>>(new Set());
+  readonly previewTarget = signal<{
+    track: AdminCurriculumTrack;
+    level: AdminCurriculumLevel;
+    lesson: AdminCurriculumLesson;
+    audience: 'student' | 'guest';
+  } | null>(null);
+
+  readonly resourceCategories = RESOURCE_CATEGORY_ORDER;
+  readonly nestedTrackBuilderState = signal<DraftTrackBuilderState | null>(null);
+  readonly trackEditorOpen = signal(false);
+  readonly trackEditorMode = signal<'create' | 'edit'>('create');
+  readonly trackEditorError = signal('');
+  readonly levelEditorOpen = signal(false);
+  readonly levelEditorMode = signal<'create' | 'edit'>('create');
+  readonly levelEditorTrackId = signal('');
+  readonly milestoneEditorOpen = signal(false);
+  readonly milestoneEditorMode = signal<'create' | 'edit'>('create');
+  readonly lessonEditorOpen = signal(false);
+  readonly lessonEditorMode = signal<'create' | 'edit'>('create');
+  readonly lessonEditorTrackId = signal('');
+  readonly lessonEditorLevelId = signal('');
+  readonly lessonEditorErrors = signal<string[]>([]);
+  readonly lessonChecklistDraft = signal<Array<{ id?: string; legacyKey?: string; text: string }>>([]);
+  readonly lessonArResourcesDraft = signal<Array<Partial<ResourceItem>>>([]);
+  readonly lessonEnResourcesDraft = signal<Array<Partial<ResourceItem>>>([]);
+  readonly lessonExercisesDraft = signal<Array<Partial<ExerciseItem>>>([]);
+
+  readonly trackForm = new FormGroup({
+    id: new FormControl('', { nonNullable: true }),
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    shortName: new FormControl('', { nonNullable: true }),
+    icon: new FormControl('', { nonNullable: true }),
+    accentColor: new FormControl('#2563eb', { nonNullable: true }),
+    roadmapUrl: new FormControl('', { nonNullable: true }),
+    description: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly levelForm = new FormGroup({
+    id: new FormControl('', { nonNullable: true }),
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    description: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly milestoneForm = new FormGroup({
+    id: new FormControl('', { nonNullable: true }),
+    stage: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    title: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    target: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    secondaryTarget: new FormControl('', { nonNullable: true }),
+    next: new FormControl('', { nonNullable: true }),
+    requiredText: new FormControl('', { nonNullable: true }),
+    recommendedText: new FormControl('', { nonNullable: true }),
+    prerequisitesText: new FormControl('', { nonNullable: true }),
+    skillsText: new FormControl('', { nonNullable: true }),
+    parallelText: new FormControl('', { nonNullable: true }),
+    description: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly lessonForm = new FormGroup({
+    id: new FormControl('', { nonNullable: true }),
+    title: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    difficulty: new FormControl<'Beginner' | 'Intermediate' | 'Advanced'>('Beginner', {
+      nonNullable: true,
+    }),
+    studyTime: new FormControl('45 min', { nonNullable: true }),
+    description: new FormControl('', { nonNullable: true }),
+    keywordsText: new FormControl('', { nonNullable: true }),
+    learningOutcomesText: new FormControl('', { nonNullable: true }),
+  });
 
   // Phase 2A: Security, Diagnostics, Platform Settings & Audit Logs
   readonly diagnostics = signal<AdminInfrastructureDiagnostics | null>(null);
@@ -1076,7 +2305,103 @@ export class AdminDashboardComponent implements OnInit {
     }),
   });
 
-  readonly totalOfficialLessons = computed(() => this.store.totalLessonsCount());
+  readonly isBaselineReady = computed(() => {
+    const curr = this.curriculum();
+    return Boolean(curr?.baselineReady ?? curr?.seeded);
+  });
+
+  readonly visibleMilestones = computed<MilestoneItem[]>(() => {
+    const curr = this.curriculum();
+    const list = curr?.milestones || [];
+    const includeArchived = this.curriculumMode() === 'draft' && this.showArchivedInDraft();
+    return includeArchived ? list : list.filter((m) => !m.isArchived);
+  });
+
+  readonly hasCurriculumFilters = computed(
+    () =>
+      Boolean(this.curriculumSearch().trim()) ||
+      this.curriculumTrackFilter() !== 'all' ||
+      this.curriculumDifficultyFilter() !== 'all' ||
+      this.curriculumPreviewFilter() !== 'all',
+  );
+
+  readonly filteredCurriculumTracks = computed<AdminCurriculumTrack[]>(() => {
+    const curr = this.curriculum();
+    if (!curr) return [];
+
+    const q = this.curriculumSearch().trim().toLowerCase();
+    const trackFilter = this.curriculumTrackFilter();
+    const diffFilter = this.curriculumDifficultyFilter();
+    const previewFilter = this.curriculumPreviewFilter();
+    const isDraft = this.curriculumMode() === 'draft';
+    const includeArchived = isDraft && this.showArchivedInDraft();
+
+    const out: AdminCurriculumTrack[] = [];
+    for (const track of curr.tracks) {
+      if (!includeArchived && track.isArchived) continue;
+      if (trackFilter !== 'all' && track.trackId !== trackFilter) continue;
+
+      const filteredLevels: AdminCurriculumLevel[] = [];
+      for (const lvl of track.levels) {
+        if (!includeArchived && lvl.isArchived) continue;
+        const matchingLessons = lvl.lessons.filter((les) => {
+          if (!includeArchived && les.isArchived) return false;
+          if (diffFilter !== 'all' && les.difficulty !== diffFilter) return false;
+          if (previewFilter === 'free' && !les.guestPreviewEligible) return false;
+          if (previewFilter === 'protected' && les.guestPreviewEligible) return false;
+          if (!q) return true;
+          const hay = [
+            track.trackId,
+            track.trackName,
+            track.shortName,
+            lvl.id,
+            lvl.name,
+            les.id,
+            les.title,
+            les.description,
+            ...les.keywords,
+          ]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+
+        const keepEmptyDraftLevel = isDraft && !q && diffFilter === 'all' && previewFilter === 'all';
+        if (matchingLessons.length > 0 || keepEmptyDraftLevel) {
+          filteredLevels.push({
+            ...lvl,
+            lessons: matchingLessons,
+          });
+        }
+      }
+
+      const keepEmptyDraftTrack = isDraft && !q && diffFilter === 'all' && previewFilter === 'all';
+      if (filteredLevels.length > 0 || keepEmptyDraftTrack) {
+        out.push({
+          ...track,
+          levels: filteredLevels,
+        });
+      }
+    }
+    return out;
+  });
+
+  readonly filteredCurriculumSummary = computed(() => {
+    const tracks = this.filteredCurriculumTracks();
+    let levelsCount = 0;
+    let lessonsCount = 0;
+    for (const t of tracks) {
+      levelsCount += t.levels.length;
+      for (const l of t.levels) {
+        lessonsCount += l.lessons.length;
+      }
+    }
+    return {
+      tracksCount: tracks.length,
+      levelsCount,
+      lessonsCount,
+    };
+  });
 
   readonly studentRangeStart = computed(() => {
     const total = this.studentTotalCount();
@@ -1098,7 +2423,7 @@ export class AdminDashboardComponent implements OnInit {
         if (tab === 'students') {
           this.selectStudentsTab();
         } else if (tab === 'curriculum') {
-          this.activeTab.set('curriculum');
+          this.selectCurriculumTab();
         } else if (tab === 'security') {
           this.selectSecurityTab();
         } else if (tab === 'overview') {
@@ -1258,6 +2583,995 @@ export class AdminDashboardComponent implements OnInit {
     }
   }
 
+  selectCurriculumTab(): void {
+    this.activeTab.set('curriculum');
+    if (!this.curriculum() && !this.loadingCurriculum()) {
+      void this.loadCurriculum();
+    }
+  }
+
+  setCurriculumMode(mode: 'published' | 'draft'): void {
+    if (this.curriculumMode() === mode) return;
+    this.curriculumMode.set(mode);
+    void this.loadCurriculum();
+  }
+
+  async loadCurriculum(): Promise<void> {
+    this.loadingCurriculum.set(true);
+    this.curriculumError.set('');
+    try {
+      const data = await this.adminApi.fetchCurriculum({ mode: this.curriculumMode() });
+      this.curriculum.set(data);
+      if (this.expandedCurriculumTrackIds().size === 0 && data.tracks.length > 0) {
+        const firstTrack = data.tracks[0];
+        this.expandedCurriculumTrackIds.set(new Set([firstTrack.trackId]));
+        if (firstTrack.levels.length > 0) {
+          this.expandedCurriculumLevelIds.set(new Set([firstTrack.levels[0].id]));
+        }
+      }
+    } catch (err) {
+      this.curriculumError.set(
+        err instanceof Error ? err.message : 'Unable to load curriculum explorer.',
+      );
+    } finally {
+      this.loadingCurriculum.set(false);
+    }
+  }
+
+  private handleCmsError(err: unknown, fallback: string): void {
+    if (err instanceof AdminApiError && err.code === 'MIGRATION_006_REQUIRED') {
+      this.store.showToast(
+        'Migration 006 is required before editing or publishing curriculum content.',
+        'error',
+      );
+      return;
+    }
+    this.store.showToast(err instanceof Error ? err.message : fallback, 'error');
+  }
+
+  async seedCurriculumBaseline(): Promise<void> {
+    const confirmed = await this.store.askConfirm(
+      'Seed Official Curriculum Baseline',
+      'Import missing tracks, levels, lessons, and milestones from the static baseline into draft CMS tables? Existing database edits are preserved idempotently.',
+      'Seed Baseline',
+    );
+    if (!confirmed) return;
+
+    this.cmsBusy.set(true);
+    try {
+      const res = await this.adminApi.mutateCurriculum('seedBaseline');
+      this.curriculumMode.set('draft');
+      await Promise.all([this.loadCurriculum(), this.store.curriculumStore.hydrateFromApi(undefined, true)]);
+      this.store.showToast(
+        `Baseline seeded (${res.seededTracks ?? 0} tracks, ${res.seededLessons ?? 0} lessons).`,
+        'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to seed curriculum baseline.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async publishCurriculumDraft(): Promise<void> {
+    const confirmed = await this.store.askConfirm(
+      'Publish Curriculum Draft Release',
+      'Publish the active draft workspace (excluding archived items) to live students? Student progress maps remain untouched.',
+      'Publish Release',
+    );
+    if (!confirmed) return;
+
+    this.cmsBusy.set(true);
+    try {
+      const res = await this.adminApi.mutateCurriculum('publishDraft', {
+        notes: `Published from Super Admin Console`,
+      });
+      await Promise.all([
+        this.loadCurriculum(),
+        this.store.curriculumStore.hydrateFromApi(undefined, true),
+        this.loadOverview(),
+      ]);
+      this.store.showToast(
+        `Published curriculum release v${res.version ?? '?'}.`,
+        res.auditLogged === false ? 'default' : 'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to publish draft curriculum.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  openNewTrackEditor(): void {
+    this.trackEditorError.set('');
+    this.trackEditorOpen.set(false);
+    this.nestedTrackBuilderState.set(createEmptyTrackBuilder());
+  }
+
+  openEditTrackEditor(track: AdminCurriculumTrack): void {
+    this.trackEditorError.set('');
+    this.trackEditorOpen.set(false);
+    this.nestedTrackBuilderState.set(hydrateTrackBuilderFromTrack(track));
+  }
+
+  closeNestedTrackBuilder(): void {
+    this.nestedTrackBuilderState.set(null);
+  }
+
+  async onNestedBuilderSaved(event: { closeAfter: boolean }): Promise<void> {
+    await this.loadCurriculum();
+    if (event.closeAfter) {
+      this.nestedTrackBuilderState.set(null);
+    }
+  }
+
+  openNestedLessonPreview(event: {
+    track: AdminCurriculumTrack;
+    level: AdminCurriculumLevel;
+    lesson: AdminCurriculumLesson;
+  }): void {
+    this.previewTarget.set({ ...event, audience: 'student' });
+  }
+
+  closeTrackEditor(): void {
+    this.trackEditorError.set('');
+    this.trackEditorOpen.set(false);
+  }
+
+  async saveTrackEditor(): Promise<void> {
+    this.trackEditorError.set('');
+    const raw = this.trackForm.getRawValue();
+    if (raw.name.trim().length < 2) {
+      this.trackEditorError.set('Track name must be at least 2 characters.');
+      return;
+    }
+    if (!isValidOptionalHttpUrl(raw.roadmapUrl)) {
+      this.trackEditorError.set('Roadmap URL must start with http:// or https://.');
+      return;
+    }
+    const isCreate = this.trackEditorMode() === 'create';
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        isCreate ? 'createTrack' : 'updateTrack',
+        isCreate
+          ? {
+              id: raw.id.trim(),
+              name: raw.name.trim(),
+              shortName: raw.shortName.trim(),
+              icon: raw.icon.trim(),
+              accentColor: raw.accentColor.trim(),
+              roadmapUrl: raw.roadmapUrl.trim(),
+              description: raw.description.trim(),
+            }
+          : {
+              trackId: raw.id.trim(),
+              name: raw.name.trim(),
+              shortName: raw.shortName.trim(),
+              icon: raw.icon.trim(),
+              accentColor: raw.accentColor.trim(),
+              roadmapUrl: raw.roadmapUrl.trim(),
+              description: raw.description.trim(),
+            },
+        isCreate ? 'POST' : 'PATCH',
+      );
+      this.trackEditorOpen.set(false);
+      await this.loadCurriculum();
+      this.store.showToast(isCreate ? 'Track added to draft.' : 'Track updated in draft.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to save track.';
+      this.trackEditorError.set(msg);
+      this.handleCmsError(err, 'Failed to save track.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async moveTrackOrder(index: number, delta: -1 | 1): Promise<void> {
+    const fullIds = (this.curriculum()?.tracks || []).map((t) => t.trackId);
+    const visibleIds = this.filteredCurriculumTracks().map((t) => t.trackId);
+    const orderedIds = buildCompleteSiblingReorder(fullIds, visibleIds, index, delta);
+    if (!orderedIds) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum('reorderTracks', { orderedIds }, 'PATCH');
+      await this.loadCurriculum();
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to reorder tracks.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async toggleTrackArchive(track: AdminCurriculumTrack): Promise<void> {
+    if (!track.isArchived) {
+      this.cmsBusy.set(true);
+      let impactMsg = `Archive track "${track.trackName}" in the draft workspace?`;
+      try {
+        const impact = await this.adminApi.checkCurriculumImpact('track', track.trackId);
+        if (impact.studentsWithProgressCount > 0 || impact.customResourcesCount > 0) {
+          impactMsg = `Warning: ${impact.studentsWithProgressCount} student(s) have completed progress across ${impact.affectedLessonsCount} lesson(s) and ${impact.customResourcesCount} custom resource(s) exist in "${track.trackName}". Archiving hides it from future releases without deleting historical progress. Continue?`;
+        }
+      } catch {
+        // Fallback confirmation copy
+      } finally {
+        this.cmsBusy.set(false);
+      }
+      const ok = await this.store.askConfirm('Archive Official Track', impactMsg, 'Archive Track');
+      if (!ok) return;
+    }
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        track.isArchived ? 'restoreTrack' : 'archiveTrack',
+        { trackId: track.trackId },
+        'PATCH',
+      );
+      await this.loadCurriculum();
+      this.store.showToast(
+        track.isArchived ? 'Track restored in draft.' : 'Track archived in draft.',
+        'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to update track archive state.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  openNewLevelEditor(trackId: string): void {
+    this.levelEditorMode.set('create');
+    this.levelEditorTrackId.set(trackId);
+    this.levelForm.controls.id.enable();
+    this.levelForm.setValue({ id: '', name: '', description: '' });
+    this.levelEditorOpen.set(true);
+  }
+
+  openEditLevelEditor(trackId: string, level: AdminCurriculumLevel): void {
+    this.levelEditorMode.set('edit');
+    this.levelEditorTrackId.set(trackId);
+    this.levelForm.controls.id.disable();
+    this.levelForm.setValue({
+      id: level.id,
+      name: level.name,
+      description: level.description || '',
+    });
+    this.levelEditorOpen.set(true);
+  }
+
+  closeLevelEditor(): void {
+    this.levelEditorOpen.set(false);
+  }
+
+  async saveLevelEditor(): Promise<void> {
+    if (this.levelForm.invalid) return;
+    const raw = this.levelForm.getRawValue();
+    const isCreate = this.levelEditorMode() === 'create';
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        isCreate ? 'createLevel' : 'updateLevel',
+        isCreate
+          ? {
+              trackId: this.levelEditorTrackId(),
+              id: raw.id.trim(),
+              name: raw.name.trim(),
+              description: raw.description.trim(),
+            }
+          : {
+              levelId: raw.id.trim(),
+              name: raw.name.trim(),
+              description: raw.description.trim(),
+            },
+        isCreate ? 'POST' : 'PATCH',
+      );
+      this.levelEditorOpen.set(false);
+      await this.loadCurriculum();
+      this.store.showToast(isCreate ? 'Level created in draft.' : 'Level updated in draft.', 'success');
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to save level.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async moveLevelOrder(track: AdminCurriculumTrack, index: number, delta: -1 | 1): Promise<void> {
+    const fullTrack = this.curriculum()?.tracks.find((t) => t.trackId === track.trackId) ?? track;
+    const fullIds = fullTrack.levels.map((l) => l.id);
+    const visibleIds = track.levels.map((l) => l.id);
+    const orderedIds = buildCompleteSiblingReorder(fullIds, visibleIds, index, delta);
+    if (!orderedIds) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        'reorderLevels',
+        { trackId: track.trackId, orderedIds },
+        'PATCH',
+      );
+      await this.loadCurriculum();
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to reorder levels.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async toggleLevelArchive(level: AdminCurriculumLevel): Promise<void> {
+    if (!level.isArchived) {
+      this.cmsBusy.set(true);
+      let impactMsg = `Archive level "${level.name}" in the draft workspace?`;
+      try {
+        const impact = await this.adminApi.checkCurriculumImpact('level', level.id);
+        if (impact.studentsWithProgressCount > 0 || impact.customResourcesCount > 0) {
+          impactMsg = `Warning: ${impact.studentsWithProgressCount} student(s) have completed progress and ${impact.customResourcesCount} custom resource(s) exist inside "${level.name}". Archiving preserves existing student progress safely. Continue?`;
+        }
+      } catch {
+        // Fallback confirmation copy
+      } finally {
+        this.cmsBusy.set(false);
+      }
+      const ok = await this.store.askConfirm('Archive Curriculum Level', impactMsg, 'Archive Level');
+      if (!ok) return;
+    }
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        level.isArchived ? 'restoreLevel' : 'archiveLevel',
+        { levelId: level.id },
+        'PATCH',
+      );
+      await this.loadCurriculum();
+      this.store.showToast(
+        level.isArchived ? 'Level restored in draft.' : 'Level archived in draft.',
+        'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to update level archive state.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  openNewLessonEditor(trackId: string, levelId: string): void {
+    this.lessonEditorErrors.set([]);
+    this.lessonEditorMode.set('create');
+    this.lessonEditorTrackId.set(trackId);
+    this.lessonEditorLevelId.set(levelId);
+    this.lessonForm.controls.id.enable();
+    this.lessonForm.setValue({
+      id: '',
+      title: '',
+      difficulty: 'Beginner',
+      studyTime: '45 min',
+      description: '',
+      keywordsText: '',
+      learningOutcomesText: '',
+    });
+    this.lessonChecklistDraft.set([]);
+    this.lessonArResourcesDraft.set([]);
+    this.lessonEnResourcesDraft.set([]);
+    this.lessonExercisesDraft.set([]);
+    this.lessonEditorOpen.set(true);
+  }
+
+  openEditLessonEditor(trackId: string, levelId: string, item: AdminCurriculumLesson): void {
+    const les = item.lesson;
+    this.lessonEditorErrors.set([]);
+    this.lessonEditorMode.set('edit');
+    this.lessonEditorTrackId.set(trackId);
+    this.lessonEditorLevelId.set(levelId);
+    this.lessonForm.controls.id.disable();
+    this.lessonForm.setValue({
+      id: les.id,
+      title: les.title,
+      difficulty: les.difficulty,
+      studyTime: les.studyTime || '45 min',
+      description: les.description || '',
+      keywordsText: (les.keywords || []).join(', '),
+      learningOutcomesText: (les.learningOutcomes || []).join('\n'),
+    });
+    this.lessonChecklistDraft.set(
+      (les.completionChecklist || []).map((entry) =>
+        typeof entry === 'string'
+          ? { text: entry }
+          : { id: entry.id, legacyKey: entry.legacyKey, text: entry.text },
+      ),
+    );
+    this.lessonArResourcesDraft.set(
+      (les.mainResources?.ar || []).map((r) => ({ ...r, legacyIds: [...(r.legacyIds || [])] })),
+    );
+    this.lessonEnResourcesDraft.set(
+      (les.mainResources?.en || []).map((r) => ({ ...r, legacyIds: [...(r.legacyIds || [])] })),
+    );
+    this.lessonExercisesDraft.set((les.exercises || []).map((ex) => ({ ...ex })));
+    this.lessonEditorOpen.set(true);
+  }
+
+  closeLessonEditor(): void {
+    this.lessonEditorErrors.set([]);
+    this.lessonEditorOpen.set(false);
+  }
+
+  addDraftChecklistRow(): void {
+    this.lessonChecklistDraft.update((prev) => [...prev, { text: '' }]);
+  }
+
+  updateDraftChecklistText(index: number, text: string): void {
+    this.lessonChecklistDraft.update((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, text } : row)),
+    );
+  }
+
+  removeDraftChecklistRow(index: number): void {
+    this.lessonChecklistDraft.update((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  addDraftResourceRow(lang: 'ar' | 'en'): void {
+    const blank: Partial<ResourceItem> = {
+      legacyIds: [],
+      title: '',
+      author: 'Curated Resource',
+      language: lang === 'ar' ? 'Arabic' : 'English',
+      type: lang === 'ar' ? 'Articles & Tutorials' : 'Official Documentation',
+      format: lang === 'ar' ? 'Article' : 'Documentation',
+      url: '',
+      why: '',
+      cta: 'Open Resource',
+    };
+    if (lang === 'ar') {
+      this.lessonArResourcesDraft.update((prev) => [...prev, blank]);
+    } else {
+      this.lessonEnResourcesDraft.update((prev) => [...prev, blank]);
+    }
+  }
+
+  updateDraftResourceField(
+    lang: 'ar' | 'en',
+    index: number,
+    field: keyof ResourceItem,
+    value: string,
+  ): void {
+    const updater = (prev: Array<Partial<ResourceItem>>) =>
+      prev.map((row, idx) =>
+        idx === index
+          ? {
+              ...row,
+              [field]: field === 'type' ? (value as ResourceCategory) : value,
+            }
+          : row,
+      );
+    if (lang === 'ar') {
+      this.lessonArResourcesDraft.update(updater);
+    } else {
+      this.lessonEnResourcesDraft.update(updater);
+    }
+  }
+
+  removeDraftResourceRow(lang: 'ar' | 'en', index: number): void {
+    if (lang === 'ar') {
+      this.lessonArResourcesDraft.update((prev) => prev.filter((_, idx) => idx !== index));
+    } else {
+      this.lessonEnResourcesDraft.update((prev) => prev.filter((_, idx) => idx !== index));
+    }
+  }
+
+  addDraftExerciseRow(): void {
+    this.lessonExercisesDraft.update((prev) => [
+      ...prev,
+      { title: '', description: '', level: 'Easy', topic: 'Practice', url: '' },
+    ]);
+  }
+
+  updateDraftExerciseField(index: number, field: keyof ExerciseItem, value: string): void {
+    this.lessonExercisesDraft.update((prev) =>
+      prev.map((row, idx) =>
+        idx === index
+          ? {
+              ...row,
+              [field]:
+                field === 'level'
+                  ? value === 'Medium' || value === 'Hard'
+                    ? value
+                    : 'Easy'
+                  : value,
+            }
+          : row,
+      ),
+    );
+  }
+
+  removeDraftExerciseRow(index: number): void {
+    this.lessonExercisesDraft.update((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  previewEditedLesson(): void {
+    const raw = this.lessonForm.getRawValue();
+    const track = this.curriculum()?.tracks.find((t) => t.trackId === this.lessonEditorTrackId());
+    const level = track?.levels.find((l) => l.id === this.lessonEditorLevelId());
+    if (!track || !level) return;
+
+    const checklist: ChecklistItem[] = this.lessonChecklistDraft()
+      .filter((c) => c.text.trim())
+      .map((c, idx) => ({
+        id: c.id || `preview-chk-${idx}`,
+        text: c.text.trim(),
+        ...(c.legacyKey ? { legacyKey: c.legacyKey } : {}),
+      }));
+
+    const mapResources = (rows: Array<Partial<ResourceItem>>, lang: 'ar' | 'en'): ResourceItem[] =>
+      rows
+        .filter((r) => r.title?.trim() && r.url?.trim())
+        .map((r, idx) => ({
+          id: r.id || `preview-res-${lang}-${idx}`,
+          legacyIds: Array.isArray(r.legacyIds) ? r.legacyIds : [],
+          title: (r.title || '').trim(),
+          author: (r.author || 'Curated Resource').trim(),
+          language: lang === 'ar' ? 'Arabic' : 'English',
+          type: (r.type as ResourceCategory) || 'Articles & Tutorials',
+          format: (r.format || 'Guide').trim(),
+          url: (r.url || '').trim(),
+          why: (r.why || '').trim(),
+          cta: (r.cta || 'Open Resource').trim(),
+        }));
+
+    const exercises: ExerciseItem[] = this.lessonExercisesDraft()
+      .filter((ex) => ex.title?.trim())
+      .map((ex, idx) => ({
+        id: ex.id || `preview-ex-${idx}`,
+        ...(ex.legacyKey ? { legacyKey: ex.legacyKey } : {}),
+        title: (ex.title || '').trim(),
+        description: (ex.description || '').trim(),
+        level: ex.level === 'Medium' || ex.level === 'Hard' ? ex.level : 'Easy',
+        topic: (ex.topic || 'Practice').trim(),
+        url: (ex.url || '').trim(),
+      }));
+
+    const ar = mapResources(this.lessonArResourcesDraft(), 'ar');
+    const en = mapResources(this.lessonEnResourcesDraft(), 'en');
+    const keywords = raw.keywordsText
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    const outcomes = raw.learningOutcomesText
+      .split('\n')
+      .map((k) => k.trim())
+      .filter(Boolean);
+
+    const previewLesson: AdminCurriculumLesson = {
+      id: raw.id.trim() || 'draft-lesson',
+      title: raw.title.trim() || 'Untitled Draft Lesson',
+      description: raw.description.trim(),
+      difficulty: raw.difficulty,
+      studyTime: raw.studyTime.trim() || '45 min',
+      keywords,
+      learningOutcomesCount: outcomes.length,
+      checklistCount: checklist.length,
+      arabicResourcesCount: ar.length,
+      englishResourcesCount: en.length,
+      exercisesCount: exercises.length,
+      guestPreviewEligible: false,
+      completedStudentsCount: 0,
+      completionRatePct: 0,
+      customResourcesCount: 0,
+      lesson: {
+        id: raw.id.trim() || 'draft-lesson',
+        title: raw.title.trim() || 'Untitled Draft Lesson',
+        description: raw.description.trim(),
+        difficulty: raw.difficulty,
+        studyTime: raw.studyTime.trim() || '45 min',
+        keywords,
+        learningOutcomes: outcomes,
+        completionChecklist: checklist,
+        mainResources: { ar, en },
+        exercises,
+      },
+    };
+
+    this.previewTarget.set({ track, level, lesson: previewLesson, audience: 'student' });
+  }
+
+  validateLessonEditorDraft(): string[] {
+    const errors: string[] = [];
+    const raw = this.lessonForm.getRawValue();
+    if (raw.title.trim().length < 2) {
+      errors.push('Lesson title must be at least 2 characters.');
+    }
+
+    this.lessonChecklistDraft().forEach((c, idx) => {
+      if (!c.text.trim()) {
+        errors.push(`Checklist item #${idx + 1}: text is required.`);
+      }
+    });
+
+    const checkResources = (list: Array<Partial<ResourceItem>>, label: string) => {
+      list.forEach((r, idx) => {
+        const rowNum = idx + 1;
+        if (!(r.title || '').trim()) {
+          errors.push(`${label} #${rowNum}: title is required.`);
+        }
+        const url = (r.url || '').trim();
+        if (!url) {
+          errors.push(`${label} #${rowNum}: URL is required.`);
+        } else if (!isValidOptionalHttpUrl(url)) {
+          errors.push(`${label} #${rowNum}: URL must start with http:// or https://.`);
+        }
+      });
+    };
+
+    checkResources(this.lessonArResourcesDraft(), 'Arabic Resource');
+    checkResources(this.lessonEnResourcesDraft(), 'English Resource');
+
+    this.lessonExercisesDraft().forEach((ex, idx) => {
+      const rowNum = idx + 1;
+      if (!(ex.title || '').trim()) {
+        errors.push(`Exercise #${rowNum}: title is required.`);
+      }
+      const url = (ex.url || '').trim();
+      if (url && !isValidOptionalHttpUrl(url)) {
+        errors.push(`Exercise #${rowNum}: URL must start with http:// or https://.`);
+      }
+    });
+
+    return errors;
+  }
+
+  async saveLessonEditor(): Promise<void> {
+    const validationErrors = this.validateLessonEditorDraft();
+    this.lessonEditorErrors.set(validationErrors);
+    if (validationErrors.length > 0) {
+      return;
+    }
+
+    const raw = this.lessonForm.getRawValue();
+    const isCreate = this.lessonEditorMode() === 'create';
+
+    const keywords = raw.keywordsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const learningOutcomes = raw.learningOutcomesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const completionChecklist = this.lessonChecklistDraft().map((c) => ({
+      ...(c.id ? { id: c.id } : {}),
+      ...(c.legacyKey ? { legacyKey: c.legacyKey } : {}),
+      text: c.text.trim(),
+    }));
+
+    const mainResources = {
+      ar: this.lessonArResourcesDraft().map((r) => ({ ...r })),
+      en: this.lessonEnResourcesDraft().map((r) => ({ ...r })),
+    };
+    const exercises = this.lessonExercisesDraft().map((e) => ({ ...e }));
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        isCreate ? 'createLesson' : 'updateLesson',
+        {
+          ...(isCreate
+            ? {
+                id: raw.id.trim(),
+                trackId: this.lessonEditorTrackId(),
+                levelId: this.lessonEditorLevelId(),
+              }
+            : { lessonId: raw.id.trim() }),
+          title: raw.title.trim(),
+          difficulty: raw.difficulty,
+          studyTime: raw.studyTime.trim() || '45 min',
+          description: raw.description.trim(),
+          keywords,
+          learningOutcomes,
+          completionChecklist,
+          mainResources,
+          exercises,
+        },
+        isCreate ? 'POST' : 'PATCH',
+      );
+      this.lessonEditorErrors.set([]);
+      this.lessonEditorOpen.set(false);
+      await this.loadCurriculum();
+      this.store.showToast(isCreate ? 'Lesson created in draft.' : 'Lesson updated in draft.', 'success');
+    } catch (err) {
+      if (err instanceof AdminApiError && err.validationErrors?.length) {
+        this.lessonEditorErrors.set(err.validationErrors);
+      } else if (err instanceof Error) {
+        this.lessonEditorErrors.set([err.message]);
+      }
+      this.handleCmsError(err, 'Failed to save lesson.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async moveLessonOrder(
+    trackId: string,
+    level: AdminCurriculumLevel,
+    index: number,
+    delta: -1 | 1,
+  ): Promise<void> {
+    const fullTrack = this.curriculum()?.tracks.find((t) => t.trackId === trackId);
+    const fullLevel = fullTrack?.levels.find((l) => l.id === level.id) ?? level;
+    const fullIds = fullLevel.lessons.map((l) => l.id);
+    const visibleIds = level.lessons.map((l) => l.id);
+    const orderedIds = buildCompleteSiblingReorder(fullIds, visibleIds, index, delta);
+    if (!orderedIds) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        'reorderLessons',
+        { levelId: level.id, orderedIds },
+        'PATCH',
+      );
+      await this.loadCurriculum();
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to reorder lessons.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async toggleLessonArchive(lesson: AdminCurriculumLesson): Promise<void> {
+    if (!lesson.isArchived) {
+      this.cmsBusy.set(true);
+      let impactMsg = `Archive lesson "${lesson.title}" in the draft workspace?`;
+      try {
+        const impact = await this.adminApi.checkCurriculumImpact('lesson', lesson.id);
+        if (impact.studentsWithProgressCount > 0 || impact.customResourcesCount > 0) {
+          impactMsg = `Warning: ${impact.studentsWithProgressCount} student(s) completed "${lesson.title}" and ${impact.customResourcesCount} custom resource(s) are linked to it. Archiving keeps historical student progress intact while hiding it from future releases. Continue?`;
+        }
+      } catch {
+        // Fallback copy
+      } finally {
+        this.cmsBusy.set(false);
+      }
+      const ok = await this.store.askConfirm('Archive Lesson', impactMsg, 'Archive Lesson');
+      if (!ok) return;
+    }
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        lesson.isArchived ? 'restoreLesson' : 'archiveLesson',
+        { lessonId: lesson.id },
+        'PATCH',
+      );
+      await this.loadCurriculum();
+      this.store.showToast(
+        lesson.isArchived ? 'Lesson restored in draft.' : 'Lesson archived in draft.',
+        'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to update lesson archive state.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  openNewMilestoneEditor(): void {
+    this.milestoneEditorMode.set('create');
+    this.milestoneForm.controls.id.enable();
+    this.milestoneForm.setValue({
+      id: '',
+      stage: '',
+      title: '',
+      target: '',
+      secondaryTarget: '',
+      next: '',
+      requiredText: '',
+      recommendedText: '',
+      prerequisitesText: '',
+      skillsText: '',
+      parallelText: '',
+      description: '',
+    });
+    this.milestoneEditorOpen.set(true);
+  }
+
+  openEditMilestoneEditor(ms: MilestoneItem): void {
+    this.milestoneEditorMode.set('edit');
+    this.milestoneForm.controls.id.disable();
+    this.milestoneForm.setValue({
+      id: ms.id,
+      stage: ms.stage,
+      title: ms.title,
+      target: ms.target,
+      secondaryTarget: ms.secondaryTarget || '',
+      next: ms.next || '',
+      requiredText: (ms.required || []).join(', '),
+      recommendedText: (ms.recommended || []).join(', '),
+      prerequisitesText: (ms.prerequisites || []).join(', '),
+      skillsText: (ms.skills || []).join(', '),
+      parallelText: (ms.parallel || []).join('\n'),
+      description: ms.description || '',
+    });
+    this.milestoneEditorOpen.set(true);
+  }
+
+  closeMilestoneEditor(): void {
+    this.milestoneEditorOpen.set(false);
+  }
+
+  private splitCsvList(raw: string): string[] {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  private splitLinesList(raw: string): string[] {
+    return raw
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  async saveMilestoneEditor(): Promise<void> {
+    if (this.milestoneForm.invalid) return;
+    const raw = this.milestoneForm.getRawValue();
+    const isCreate = this.milestoneEditorMode() === 'create';
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        isCreate ? 'createMilestone' : 'updateMilestone',
+        {
+          ...(isCreate ? { id: raw.id.trim() } : { milestoneId: raw.id.trim() }),
+          stage: raw.stage.trim(),
+          title: raw.title.trim(),
+          target: raw.target.trim(),
+          secondaryTarget: raw.secondaryTarget.trim(),
+          next: raw.next.trim(),
+          required: this.splitCsvList(raw.requiredText),
+          recommended: this.splitCsvList(raw.recommendedText),
+          prerequisites: this.splitCsvList(raw.prerequisitesText),
+          skills: this.splitCsvList(raw.skillsText),
+          parallel: this.splitLinesList(raw.parallelText),
+          description: raw.description.trim(),
+        },
+        isCreate ? 'POST' : 'PATCH',
+      );
+      this.milestoneEditorOpen.set(false);
+      await this.loadCurriculum();
+      this.store.showToast(
+        isCreate ? 'Milestone added to draft.' : 'Milestone updated in draft.',
+        'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to save milestone.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async moveMilestoneOrder(index: number, delta: -1 | 1): Promise<void> {
+    const fullIds = (this.curriculum()?.milestones || []).map((m) => m.id);
+    const visibleIds = this.visibleMilestones().map((m) => m.id);
+    const orderedIds = buildCompleteSiblingReorder(fullIds, visibleIds, index, delta);
+    if (!orderedIds) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum('reorderMilestones', { orderedIds }, 'PATCH');
+      await this.loadCurriculum();
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to reorder milestones.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async toggleMilestoneArchive(ms: MilestoneItem): Promise<void> {
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum(
+        ms.isArchived ? 'restoreMilestone' : 'archiveMilestone',
+        { milestoneId: ms.id },
+        'PATCH',
+      );
+      await this.loadCurriculum();
+      this.store.showToast(
+        ms.isArchived ? 'Milestone restored in draft.' : 'Milestone archived in draft.',
+        'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to update milestone archive state.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  setCurriculumDifficultyFilter(raw: string): void {
+    const normalized: AdminCurriculumDifficultyFilter =
+      raw === 'Beginner' || raw === 'Intermediate' || raw === 'Advanced' ? raw : 'all';
+    this.curriculumDifficultyFilter.set(normalized);
+  }
+
+  setCurriculumPreviewFilter(raw: string): void {
+    const normalized: AdminCurriculumPreviewFilter =
+      raw === 'free' || raw === 'protected' ? raw : 'all';
+    this.curriculumPreviewFilter.set(normalized);
+  }
+
+  resetCurriculumFilters(): void {
+    this.curriculumSearch.set('');
+    this.curriculumTrackFilter.set('all');
+    this.curriculumDifficultyFilter.set('all');
+    this.curriculumPreviewFilter.set('all');
+  }
+
+  isCurriculumTrackExpanded(trackId: string): boolean {
+    return this.hasCurriculumFilters() || this.expandedCurriculumTrackIds().has(trackId);
+  }
+
+  isCurriculumLevelExpanded(levelId: string): boolean {
+    return this.hasCurriculumFilters() || this.expandedCurriculumLevelIds().has(levelId);
+  }
+
+  toggleCurriculumTrack(trackId: string): void {
+    this.expandedCurriculumTrackIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(trackId)) {
+        next.delete(trackId);
+      } else {
+        next.add(trackId);
+      }
+      return next;
+    });
+  }
+
+  toggleCurriculumLevel(levelId: string): void {
+    this.expandedCurriculumLevelIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(levelId)) {
+        next.delete(levelId);
+      } else {
+        next.add(levelId);
+      }
+      return next;
+    });
+  }
+
+  expandAllCurriculum(): void {
+    const curr = this.curriculum();
+    if (!curr) return;
+    const trackIds = new Set<string>();
+    const levelIds = new Set<string>();
+    for (const track of curr.tracks) {
+      trackIds.add(track.trackId);
+      for (const lvl of track.levels) {
+        levelIds.add(lvl.id);
+      }
+    }
+    this.expandedCurriculumTrackIds.set(trackIds);
+    this.expandedCurriculumLevelIds.set(levelIds);
+  }
+
+  collapseAllCurriculum(): void {
+    this.expandedCurriculumTrackIds.set(new Set());
+    this.expandedCurriculumLevelIds.set(new Set());
+  }
+
+  openLessonPreview(
+    track: AdminCurriculumTrack,
+    level: AdminCurriculumLevel,
+    lesson: AdminCurriculumLesson,
+    audience: 'student' | 'guest',
+  ): void {
+    this.previewTarget.set({ track, level, lesson, audience });
+  }
+
+  closeLessonPreview(): void {
+    this.previewTarget.set(null);
+  }
+
   selectSecurityTab(): void {
     this.activeTab.set('security');
     if (!this.diagnostics() && !this.loadingSecurity()) {
@@ -1316,11 +3630,15 @@ export class AdminDashboardComponent implements OnInit {
           : `${label} saved.`,
         res.auditLogged === false ? 'default' : 'success',
       );
-      await Promise.all([
+      const tasks: Array<Promise<unknown>> = [
         this.loadSecuritySettings(),
         this.loadAuditLogs(1),
         this.store.supabase.refreshPublicSettings(),
-      ]);
+      ];
+      if (key === 'guest_preview_mode' && this.curriculum()) {
+        tasks.push(this.loadCurriculum());
+      }
+      await Promise.all(tasks);
     } catch (err) {
       this.store.showToast(
         err instanceof Error ? err.message : `Failed to save ${label}.`,
@@ -1432,14 +3750,6 @@ export class AdminDashboardComponent implements OnInit {
     await this.store.supabase.signOut();
     this.store.showToast('Signed out from Super Admin session.');
     await this.router.navigateByUrl('/admin/login');
-  }
-
-  trackLessonCount(levels: Array<{ lessons: unknown[] }>): number {
-    return levels.reduce((sum, l) => sum + l.lessons.length, 0);
-  }
-
-  MathMax(a: number, b: number): number {
-    return Math.max(a, b);
   }
 
   formatDate(raw: string): string {

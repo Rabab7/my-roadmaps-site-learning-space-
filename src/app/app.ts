@@ -33,6 +33,10 @@ import { ToastContainerComponent } from './features/shared/toast-container.compo
 export class AppComponent {
   readonly store = inject(TrackerStoreService);
 
+  constructor() {
+    void this.store.curriculumStore.hydrateFromApi();
+  }
+
   onEscape(): void {
     if (this.store.confirmDialog().open) {
       this.store.resolveConfirm(false);

@@ -10,7 +10,18 @@ export type ResourceCategory =
   | 'Practice & Coding Challenges'
   | 'GitHub Repositories & Examples';
 
-export type SubjectId = 'js' | 'ts' | 'ds' | 'alg' | 'ps';
+export const RESOURCE_CATEGORY_ORDER: readonly ResourceCategory[] = [
+  'Videos & Courses',
+  'Articles & Tutorials',
+  'Official Documentation',
+  'Books & Learning Guides',
+  'Interactive Learning',
+  'Visual Explanations & Simulations',
+  'Practice & Coding Challenges',
+  'GitHub Repositories & Examples',
+];
+
+export type SubjectId = string;
 
 export type LessonDifficulty = 'Beginner' | 'Intermediate' | 'Advanced';
 
@@ -20,6 +31,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export interface ResourceItem {
   id: string;
+  legacyIds?: string[];
   title: string;
   author: string;
   language: ResourceLanguage;
@@ -37,7 +49,17 @@ export interface TrackedResourceItem extends ResourceItem {
   isCustom?: boolean;
 }
 
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  legacyKey?: string;
+}
+
+export type ChecklistEntry = ChecklistItem | string;
+
 export interface ExerciseItem {
+  id?: string;
+  legacyKey?: string;
   title: string;
   description: string;
   level: 'Easy' | 'Medium' | 'Hard';
@@ -53,7 +75,7 @@ export interface LessonItem {
   studyTime: string;
   keywords: string[];
   learningOutcomes: string[];
-  completionChecklist: string[];
+  completionChecklist: ChecklistEntry[];
   mainResources: {
     ar: ResourceItem[];
     en: ResourceItem[];
@@ -91,6 +113,8 @@ export interface SubjectItem {
   levels: LevelItem[];
   isCustom?: boolean;
   roadmapUrl?: string;
+  isArchived?: boolean;
+  sortOrder?: number;
 }
 
 export interface MilestoneItem {
@@ -106,6 +130,8 @@ export interface MilestoneItem {
   skills: string[];
   next: string;
   parallel: string[];
+  isArchived?: boolean;
+  sortOrder?: number;
 }
 
 export interface MilestoneStatusInfo {
@@ -175,12 +201,28 @@ export interface ConfirmDialogState {
   confirmLabel: string;
 }
 
+export type TombstoneCategory =
+  | 'lessons'
+  | 'resources'
+  | 'exercises'
+  | 'checklists'
+  | 'customResources';
+
+export interface ProgressTombstones {
+  lessons: Record<string, string>;
+  resources: Record<string, string>;
+  exercises: Record<string, string>;
+  checklists: Record<string, string>;
+  customResources: Record<string, string>;
+}
+
 export type CloudSyncStatus =
   | 'local'
   | 'loading'
   | 'syncing'
   | 'synced'
   | 'unsaved'
+  | 'reconciling'
   | 'offline'
   | 'error';
 
@@ -375,6 +417,9 @@ export interface AdminInfrastructureDiagnostics {
     migration002ProgressReady: boolean;
     migration003SettingsReady: boolean;
     migration003AuditLogsReady: boolean;
+    migration005ProgressCasReady?: boolean;
+    migration005CustomRoadmapsTombstoneReady?: boolean;
+    migration006CurriculumTablesReady?: boolean;
   };
   storage: {
     bucketCheckSucceeded: boolean;
@@ -406,6 +451,134 @@ export interface AdminAuditLogsResponse {
   pageSize: number;
   totalCount: number;
   availableActions: string[];
+}
+
+export type AdminCurriculumDifficultyFilter = 'all' | LessonDifficulty;
+export type AdminCurriculumPreviewFilter = 'all' | 'free' | 'protected';
+
+export interface AdminCurriculumLesson {
+  id: string;
+  title: string;
+  description: string;
+  difficulty: LessonDifficulty;
+  studyTime: string;
+  keywords: string[];
+  learningOutcomesCount: number;
+  checklistCount: number;
+  arabicResourcesCount: number;
+  englishResourcesCount: number;
+  exercisesCount: number;
+  guestPreviewEligible: boolean;
+  completedStudentsCount: number;
+  completionRatePct: number;
+  customResourcesCount: number;
+  isArchived?: boolean;
+  sortOrder?: number;
+  lesson: LessonItem;
+}
+
+export interface AdminCurriculumLevel {
+  id: string;
+  name: string;
+  description: string;
+  hasRoadmapNote: boolean;
+  roadmapNote?: RoadmapNote;
+  isArchived?: boolean;
+  sortOrder?: number;
+  totalLessons: number;
+  freePreviewCount: number;
+  totalLessonCompletions: number;
+  averageCompletionPct: number;
+  lessons: AdminCurriculumLesson[];
+}
+
+export interface AdminCurriculumTrack {
+  trackId: string;
+  trackName: string;
+  shortName: string;
+  icon: string;
+  accentColor: string;
+  description: string;
+  roadmapUrl?: string;
+  isArchived?: boolean;
+  sortOrder?: number;
+  totalLevels: number;
+  totalLessons: number;
+  freePreviewCount: number;
+  protectedLessonsCount: number;
+  totalLessonCompletions: number;
+  studentsWithProgressCount: number;
+  averageCompletionPct: number;
+  customRoadmapsCount: number;
+  customResourcesCount: number;
+  levels: AdminCurriculumLevel[];
+}
+
+export interface PublicCurriculumResponse {
+  version: number;
+  etag: string;
+  source: 'static' | 'database';
+  publishedAt: string | null;
+  subjects: SubjectItem[];
+  milestones: MilestoneItem[];
+  categoryOrder: ResourceCategory[];
+}
+
+export interface AdminCurriculumResponse {
+  generatedAt: string;
+  totalStudents: number;
+  studentsWithProgressCount: number;
+  curriculumSource?: 'static' | 'database';
+  publishedVersion?: number | null;
+  publishedAt?: string | null;
+  draftMode?: 'published' | 'draft';
+  seeded?: boolean;
+  baselineReady?: boolean;
+  hasUnpublishedDraftChanges?: boolean;
+  migrationsReady?: {
+    curriculumTablesReady: boolean;
+    progressCasReady: boolean;
+  };
+  archivedCounts?: {
+    tracks: number;
+    levels: number;
+    lessons: number;
+    milestones: number;
+  };
+  milestones?: MilestoneItem[];
+  totals: {
+    tracksCount: number;
+    levelsCount: number;
+    lessonsCount: number;
+    freePreviewLessonsCount: number;
+    protectedLessonsCount: number;
+    totalLessonCompletions: number;
+  };
+  filteredTotals: {
+    tracksCount: number;
+    levelsCount: number;
+    lessonsCount: number;
+    freePreviewLessonsCount: number;
+    protectedLessonsCount: number;
+  };
+  filters: {
+    search: string;
+    track: string;
+    difficulty: AdminCurriculumDifficultyFilter;
+    preview: AdminCurriculumPreviewFilter;
+  };
+  guestPreviewPolicy: {
+    enabled: boolean;
+    freeLessonsPerTrack: number;
+    source: 'database' | 'default';
+    status: 'ok' | 'table_missing' | 'service_role_missing' | 'query_error';
+  };
+  dataStatus: {
+    engagementDataReady: boolean;
+    customResourcesTableReady: boolean;
+    customRoadmapsTableReady: boolean;
+  };
+  tracks: AdminCurriculumTrack[];
 }
 
 

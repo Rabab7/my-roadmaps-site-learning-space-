@@ -38,6 +38,10 @@ async function runInfrastructureDiagnostics(supabaseAdmin: SupabaseClient) {
     progressLastStudiedProbe,
     settingsProbe,
     auditLogsProbe,
+    progressCasProbe,
+    customRoadmapsTombstoneProbe,
+    curriculumTracksProbe,
+    curriculumReleasesProbe,
     bucketsProbe,
   ] = await Promise.all([
     supabaseAdmin.from('platform_admins').select('user_id', { count: 'exact', head: true }),
@@ -46,6 +50,10 @@ async function runInfrastructureDiagnostics(supabaseAdmin: SupabaseClient) {
     supabaseAdmin.from('user_progress').select('last_lesson_id').limit(1),
     supabaseAdmin.from('platform_settings').select('key', { count: 'exact', head: true }),
     supabaseAdmin.from('admin_audit_logs').select('id', { count: 'exact', head: true }),
+    supabaseAdmin.from('user_progress').select('sync_version, tombstones').limit(1),
+    supabaseAdmin.from('custom_roadmaps').select('sync_version, deleted_at').limit(1),
+    supabaseAdmin.from('curriculum_tracks').select('id', { count: 'exact', head: true }),
+    supabaseAdmin.from('curriculum_releases').select('version', { count: 'exact', head: true }),
     supabaseAdmin.storage.listBuckets(),
   ]);
 
@@ -57,6 +65,10 @@ async function runInfrastructureDiagnostics(supabaseAdmin: SupabaseClient) {
   const migration002ProgressReady = !progressLastStudiedProbe.error;
   const migration003SettingsReady = !settingsProbe.error;
   const migration003AuditLogsReady = !auditLogsProbe.error;
+  const migration005ProgressCasReady = !progressCasProbe.error;
+  const migration005CustomRoadmapsTombstoneReady = !customRoadmapsTombstoneProbe.error;
+  const migration006CurriculumTablesReady =
+    !curriculumTracksProbe.error && !curriculumReleasesProbe.error;
 
   let avatarsBucketExists = false;
   let avatarsBucketPrivate: boolean | null = null;
@@ -85,6 +97,9 @@ async function runInfrastructureDiagnostics(supabaseAdmin: SupabaseClient) {
       migration002ProgressReady,
       migration003SettingsReady,
       migration003AuditLogsReady,
+      migration005ProgressCasReady,
+      migration005CustomRoadmapsTombstoneReady,
+      migration006CurriculumTablesReady,
     },
     storage: {
       bucketCheckSucceeded: !bucketsProbe.error,
@@ -94,14 +109,23 @@ async function runInfrastructureDiagnostics(supabaseAdmin: SupabaseClient) {
   };
 }
 
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+export interface AdminSettingsHandlerDeps {
+  verifyAdmin?: typeof verifySuperAdmin;
+}
+
+export async function handleAdminSettingsRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  deps: AdminSettingsHandlerDeps = {},
+): Promise<void> {
   if (req.method !== 'GET' && req.method !== 'PATCH') {
     res.setHeader('Allow', 'GET, PATCH');
     sendJson(res, 405, { error: 'Method Not Allowed' });
     return;
   }
 
-  const ctx = await verifySuperAdmin(req, res);
+  const verifyFn = deps.verifyAdmin ?? verifySuperAdmin;
+  const ctx = await verifyFn(req, res);
   if (!ctx) return;
 
   const { supabaseAdmin, user } = ctx;
@@ -229,4 +253,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   } catch {
     sendJson(res, 500, { error: 'Unable to update platform setting.' });
   }
+}
+
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await handleAdminSettingsRequest(req, res);
 }

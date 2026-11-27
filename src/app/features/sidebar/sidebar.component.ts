@@ -58,7 +58,7 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
           </a>
         }
 
-        @for (subject of store.subjects; track subject.id) {
+        @for (subject of store.subjects(); track subject.id) {
           <button
             type="button"
             class="nav-item"
@@ -134,10 +134,11 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
                 class="sync-pill"
                 [class.is-synced]="store.supabase.syncStatus() === 'synced'"
                 [class.is-unsaved]="store.supabase.syncStatus() === 'unsaved' || store.supabase.syncStatus() === 'syncing' || store.supabase.syncStatus() === 'loading'"
+                [class.is-reconciling]="store.supabase.syncStatus() === 'reconciling' || store.syncStatusTone() === 'retrying'"
                 [class.is-offline]="store.supabase.syncStatus() === 'offline'"
-                [class.is-error]="store.supabase.syncStatus() === 'error'"
+                [class.is-error]="store.supabase.syncStatus() === 'error' && store.syncStatusTone() !== 'retrying'"
               >
-                {{ syncLabel() }}
+                {{ store.syncStatusLabel() }}
               </span>
               @if (store.supabase.syncStatus() === 'error' || store.supabase.syncStatus() === 'offline' || store.supabase.syncStatus() === 'unsaved') {
                 <button
@@ -306,25 +307,6 @@ export class SidebarComponent implements OnInit {
   onImgError(): void {
     const url = this.store.supabase.profile()?.avatarUrl?.trim() || null;
     this.brokenUrl.set(url);
-  }
-
-  syncLabel(): string {
-    switch (this.store.supabase.syncStatus()) {
-      case 'loading':
-        return 'Loading cloud...';
-      case 'syncing':
-        return 'Syncing...';
-      case 'synced':
-        return 'Synced';
-      case 'unsaved':
-        return 'Unsaved changes';
-      case 'offline':
-        return 'Offline';
-      case 'error':
-        return 'Sync failed';
-      default:
-        return 'Local only';
-    }
   }
 
   async signOut(): Promise<void> {

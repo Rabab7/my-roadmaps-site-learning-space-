@@ -12,12 +12,14 @@ if (fs.existsSync(path.resolve(process.cwd(), '.env'))) {
 }
 
 import publicConfigHandler from './api/public-config.js';
+import curriculumHandler from './api/curriculum.js';
 import registerHandler from './api/auth/register.js';
 import adminSessionHandler from './api/admin/session.js';
 import adminOverviewHandler from './api/admin/overview.js';
 import adminStudentsHandler from './api/admin/students.js';
 import adminSettingsHandler from './api/admin/settings.js';
 import adminAuditLogsHandler from './api/admin/audit-logs.js';
+import adminCurriculumHandler from './api/admin/curriculum.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -49,6 +51,10 @@ app.all('/api/public-config', (req, res) => {
   void publicConfigHandler(req, res);
 });
 
+app.all('/api/curriculum', (req, res) => {
+  void curriculumHandler(req, res);
+});
+
 app.all('/api/auth/register', (req, res) => {
   void registerHandler(req, res);
 });
@@ -71,6 +77,10 @@ app.all('/api/admin/settings', (req, res) => {
 
 app.all('/api/admin/audit-logs', (req, res) => {
   void adminAuditLogsHandler(req, res);
+});
+
+app.all('/api/admin/curriculum', (req, res) => {
+  void adminCurriculumHandler(req, res);
 });
 
 // Ensure Angular 21 bundle exists before serving

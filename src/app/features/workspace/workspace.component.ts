@@ -70,10 +70,11 @@ import { SubjectViewComponent } from '../subject-view/subject-view.component';
                   class="sync-pill"
                   [class.is-synced]="store.supabase.syncStatus() === 'synced'"
                   [class.is-unsaved]="store.supabase.syncStatus() === 'unsaved' || store.supabase.syncStatus() === 'syncing' || store.supabase.syncStatus() === 'loading'"
+                  [class.is-reconciling]="store.supabase.syncStatus() === 'reconciling' || store.syncStatusTone() === 'retrying'"
                   [class.is-offline]="store.supabase.syncStatus() === 'offline'"
-                  [class.is-error]="store.supabase.syncStatus() === 'error'"
+                  [class.is-error]="store.supabase.syncStatus() === 'error' && store.syncStatusTone() !== 'retrying'"
                 >
-                  {{ syncStatusText() }}
+                  {{ store.syncStatusLabel() }}
                 </span>
                 @if (store.supabase.syncStatus() === 'error' || store.supabase.syncStatus() === 'offline' || store.supabase.syncStatus() === 'unsaved') {
                   <button type="button" class="step-mini-btn" (click)="store.retryCloudSync()">
@@ -172,27 +173,8 @@ export class WorkspaceComponent {
     if (subj) return subj.description;
     return this.store.isAuthenticated()
       ? 'Structured curriculum, curated Arabic & English resources, and cloud-synced milestones.'
-      : 'Explore all 5 tracks, preview the first lesson of each track for free, and sign in to unlock full progress tracking.';
+      : `Explore all ${this.store.subjects().length} tracks, preview the first lesson of each track for free, and sign in to unlock full progress tracking.`;
   });
-
-  syncStatusText(): string {
-    switch (this.store.supabase.syncStatus()) {
-      case 'loading':
-        return 'Loading cloud...';
-      case 'syncing':
-        return 'Syncing...';
-      case 'synced':
-        return 'Synced to cloud';
-      case 'unsaved':
-        return 'Unsaved changes';
-      case 'offline':
-        return 'Offline (queued)';
-      case 'error':
-        return 'Sync failed';
-      default:
-        return 'Local';
-    }
-  }
 
   onEscape(): void {
     if (this.store.confirmDialog().open) {

@@ -46,7 +46,7 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
                 class="note-jump-btn"
                 (click)="store.navigateToSubject(entry.milestone.target)"
               >
-                Open {{ entry.milestone.target.toUpperCase() }} Track →
+                Open {{ trackLabel(entry.milestone.target) }} Track →
               </button>
               @if (entry.milestone.secondaryTarget; as secTarget) {
                 <button
@@ -54,7 +54,7 @@ import { TrackerStoreService } from '../../core/services/tracker-store.service';
                   class="note-jump-btn"
                   (click)="store.navigateToSubject(secTarget)"
                 >
-                  Open {{ secTarget.toUpperCase() }} Track →
+                  Open {{ trackLabel(secTarget) }} Track →
                 </button>
               }
             </div>
@@ -113,4 +113,8 @@ export class RoadmapTimelineComponent {
           entry.milestone.secondaryTarget === target,
       );
   });
+
+  trackLabel(trackId: string): string {
+    return this.store.curriculumStore.getSubjectById(trackId)?.shortName || trackId.toUpperCase();
+  }
 }
