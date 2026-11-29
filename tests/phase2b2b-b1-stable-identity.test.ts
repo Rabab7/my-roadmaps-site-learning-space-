@@ -303,7 +303,7 @@ test('B1: All 74 official lessons have unique explicit canonical IDs and explici
   }
 
   assert.equal(totalChk, 236);
-  assert.equal(totalEx, 100);
+  assert.equal(totalEx, 225);
 });
 
 // ============================================================
@@ -369,11 +369,12 @@ test('B1: Reordering official checklist items, exercises, and mainResources keep
       false,
     );
 
-    // Original index-0 exercise is now at index 1
+    // Original index-0 exercise is now at the last index after reversing
+    const lastExIdx = reorderedJs11.exercises.length - 1;
     assert.equal(
       store.isExerciseChecked(
-        store.getExerciseCanonicalId('js1-1', reorderedJs11.exercises[1], 1),
-        store.getExerciseLegacyIds('js1-1', reorderedJs11.exercises[1], 1),
+        store.getExerciseCanonicalId('js1-1', reorderedJs11.exercises[lastExIdx], lastExIdx),
+        store.getExerciseLegacyIds('js1-1', reorderedJs11.exercises[lastExIdx], lastExIdx),
       ),
       true,
     );

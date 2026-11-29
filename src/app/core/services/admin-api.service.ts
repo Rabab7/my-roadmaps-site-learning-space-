@@ -35,6 +35,8 @@ export interface AdminCurriculumMutationResult {
   seededLevels?: number;
   seededLessons?: number;
   seededMilestones?: number;
+  updatedLessons?: number;
+  insertedMissingLessons?: number;
   auditLogged?: boolean;
 }
 

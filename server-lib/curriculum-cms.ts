@@ -915,6 +915,122 @@ export async function handleAdminCurriculumMutation(
       return;
     }
 
+    // 2b. Sync latest official topic-specific resources & no-login exercises into draft baseline lessons
+    if (action === 'syncBaselineResources') {
+      const seed = buildStaticBaselineSeedRows();
+      const [existingTracks, existingLevels, existingLessons, existingMilestones] =
+        await Promise.all([
+          supabaseAdmin.from('curriculum_tracks').select('id'),
+          supabaseAdmin.from('curriculum_levels').select('id'),
+          supabaseAdmin.from('curriculum_lessons').select('id'),
+          supabaseAdmin.from('curriculum_milestones').select('id'),
+        ]);
+
+      if (
+        isMissingRelationOrColumnError(existingTracks.error) ||
+        isMissingRelationOrColumnError(existingLevels.error) ||
+        isMissingRelationOrColumnError(existingLessons.error) ||
+        isMissingRelationOrColumnError(existingMilestones.error)
+      ) {
+        sendMigration006Required(res);
+        return;
+      }
+
+      if (
+        existingTracks.error ||
+        existingLevels.error ||
+        existingLessons.error ||
+        existingMilestones.error
+      ) {
+        sendJson(res, 500, { error: 'Failed to inspect existing curriculum baseline state.' });
+        return;
+      }
+
+      const existingTrackIds = new Set((existingTracks.data || []).map((r) => String(r.id)));
+      const existingLevelIds = new Set((existingLevels.data || []).map((r) => String(r.id)));
+      const existingLessonIds = new Set((existingLessons.data || []).map((r) => String(r.id)));
+      const existingMilestoneIds = new Set((existingMilestones.data || []).map((r) => String(r.id)));
+
+      const newTracks = seed.tracks.filter((t) => !existingTrackIds.has(t.id));
+      const newLevels = seed.levels.filter((l) => !existingLevelIds.has(l.id));
+      const newLessons = seed.lessons.filter((l) => !existingLessonIds.has(l.id));
+      const newMilestones = seed.milestones.filter((m) => !existingMilestoneIds.has(m.id));
+      const existingBaselineLessons = seed.lessons.filter((l) => existingLessonIds.has(l.id));
+
+      if (newTracks.length) {
+        const { error } = await supabaseAdmin.from('curriculum_tracks').insert(newTracks);
+        if (error) {
+          sendJson(res, 500, { error: 'Failed to insert missing baseline curriculum tracks.' });
+          return;
+        }
+      }
+      if (newLevels.length) {
+        const { error } = await supabaseAdmin.from('curriculum_levels').insert(newLevels);
+        if (error) {
+          sendJson(res, 500, { error: 'Failed to insert missing baseline curriculum levels.' });
+          return;
+        }
+      }
+      if (newLessons.length) {
+        const { error } = await supabaseAdmin.from('curriculum_lessons').insert(newLessons);
+        if (error) {
+          sendJson(res, 500, { error: 'Failed to insert missing baseline curriculum lessons.' });
+          return;
+        }
+      }
+      if (newMilestones.length) {
+        const { error } = await supabaseAdmin.from('curriculum_milestones').insert(newMilestones);
+        if (error) {
+          sendJson(res, 500, { error: 'Failed to insert missing baseline curriculum milestones.' });
+          return;
+        }
+      }
+
+      const CHUNK_SIZE = 15;
+      for (let i = 0; i < existingBaselineLessons.length; i += CHUNK_SIZE) {
+        const chunk = existingBaselineLessons.slice(i, i + CHUNK_SIZE);
+        const results = await Promise.all(
+          chunk.map((les) =>
+            supabaseAdmin
+              .from('curriculum_lessons')
+              .update({
+                main_resources: les.main_resources,
+                exercises: les.exercises,
+              })
+              .eq('id', les.id)
+              .select('id'),
+          ),
+        );
+        const failed = results.find((r) => Boolean(r.error));
+        if (failed?.error) {
+          sendJson(res, 500, { error: 'Failed to sync official resources for baseline lessons.' });
+          return;
+        }
+      }
+
+      const audit = await auditFn(supabaseAdmin, {
+        adminUserId: user.id,
+        action: 'curriculum.baseline.resources_synced',
+        targetType: 'curriculum_lessons',
+        targetId: 'official-baseline',
+        metadata: {
+          updatedLessons: existingBaselineLessons.length,
+          insertedMissingTracks: newTracks.length,
+          insertedMissingLevels: newLevels.length,
+          insertedMissingLessons: newLessons.length,
+          insertedMissingMilestones: newMilestones.length,
+        },
+      });
+
+      sendJson(res, 200, {
+        ok: true,
+        updatedLessons: existingBaselineLessons.length,
+        insertedMissingLessons: newLessons.length,
+        auditLogged: audit.logged,
+      });
+      return;
+    }
+
     // 3. Publish current active draft to curriculum_releases
     if (action === 'publishDraft') {
       const workspace = await loadAdminDraftWorkspace(supabaseAdmin);
@@ -1187,6 +1303,138 @@ export async function handleAdminCurriculumMutation(
         metadata: { orderedIds: reorderResult.finalOrder },
       });
       sendJson(res, 200, { ok: true, orderedIds: reorderResult.finalOrder, auditLogged: audit.logged });
+      return;
+    }
+
+    if (action === 'deleteTrack') {
+      const trackId = cleanText(body?.['trackId'], 80);
+      if (!trackId) {
+        sendJson(res, 400, { error: 'trackId is required.' });
+        return;
+      }
+
+      const { data: existingTrack, error: trErr } = await supabaseAdmin
+        .from('curriculum_tracks')
+        .select('id, name')
+        .eq('id', trackId)
+        .maybeSingle();
+      if (trErr) {
+        sendJson(res, 500, { error: 'Failed to inspect track before deletion.' });
+        return;
+      }
+      if (!existingTrack) {
+        sendJson(res, 404, { error: `Track "${trackId}" was not found.` });
+        return;
+      }
+
+      const [{ data: childLevels }, { data: childLessons }, { data: allMilestones }] = await Promise.all([
+        supabaseAdmin.from('curriculum_levels').select('id').eq('track_id', trackId),
+        supabaseAdmin.from('curriculum_lessons').select('id').eq('track_id', trackId),
+        supabaseAdmin
+          .from('curriculum_milestones')
+          .select('id, target, secondary_target, required, recommended, prerequisites'),
+      ]);
+
+      const childLevelIds = new Set(
+        ((childLevels || []) as Array<Record<string, unknown>>)
+          .map((r) => String(r['id'] || ''))
+          .filter(Boolean),
+      );
+      const childLessonIds = new Set(
+        ((childLessons || []) as Array<Record<string, unknown>>)
+          .map((r) => String(r['id'] || ''))
+          .filter(Boolean),
+      );
+
+      const [publishedIds, adminIds] = await Promise.all([
+        getPublishedSnapshotIdSets(supabaseAdmin),
+        getAdminsFn(supabaseAdmin),
+      ]);
+      const refs = await countStudentReferencesForLessons(supabaseAdmin, adminIds, childLessonIds);
+
+      const isPublished =
+        publishedIds.trackIds.has(trackId) ||
+        Array.from(childLevelIds).some((lid) => publishedIds.levelIds.has(lid)) ||
+        Array.from(childLessonIds).some((lid) => publishedIds.lessonIds.has(lid));
+
+      const referencingMilestone = ((allMilestones || []) as Array<Record<string, unknown>>).find((m) => {
+        if (String(m['target'] || '') === trackId || String(m['secondary_target'] || '') === trackId) {
+          return true;
+        }
+        for (const col of ['required', 'recommended', 'prerequisites'] as const) {
+          const list = cleanStringArray(m[col], 100, 200);
+          if (list.some((id) => childLessonIds.has(id))) {
+            return true;
+          }
+        }
+        return false;
+      });
+
+      if (
+        isPublished ||
+        referencingMilestone ||
+        refs.studentsWithProgress > 0 ||
+        refs.customResourcesCount > 0
+      ) {
+        sendJson(res, 409, {
+          code: 'ARCHIVE_REQUIRED',
+          error: referencingMilestone
+            ? `Track "${trackId}" is referenced by milestone "${String(referencingMilestone['id'])}". Archive the track or update that milestone instead.`
+            : 'This track is already published or referenced by student progress/resources. Archive it instead of deleting so student records remain intact.',
+        });
+        return;
+      }
+
+      if (childLessonIds.size > 0) {
+        const { error: delLessonsErr } = await supabaseAdmin
+          .from('curriculum_lessons')
+          .delete()
+          .eq('track_id', trackId);
+        if (delLessonsErr) {
+          sendJson(res, 500, { error: 'Failed to delete unpublished draft lessons in track.' });
+          return;
+        }
+      }
+
+      if (childLevelIds.size > 0) {
+        const { error: delLevelsErr } = await supabaseAdmin
+          .from('curriculum_levels')
+          .delete()
+          .eq('track_id', trackId);
+        if (delLevelsErr) {
+          sendJson(res, 500, { error: 'Failed to delete unpublished draft levels in track.' });
+          return;
+        }
+      }
+
+      const { data: deletedRows, error: delErr } = await supabaseAdmin
+        .from('curriculum_tracks')
+        .delete()
+        .eq('id', trackId)
+        .select('id');
+      if (delErr || !deletedRows || deletedRows.length === 0) {
+        sendJson(res, 500, { error: 'Failed to delete unpublished draft track.' });
+        return;
+      }
+
+      const audit = await auditFn(supabaseAdmin, {
+        adminUserId: user.id,
+        action: 'curriculum.track.deleted',
+        targetType: 'curriculum_tracks',
+        targetId: trackId,
+        metadata: {
+          deletedLevelsCount: childLevelIds.size,
+          deletedLessonsCount: childLessonIds.size,
+        },
+      });
+      sendJson(res, 200, {
+        ok: true,
+        id: trackId,
+        deleted: true,
+        deletedLevelsCount: childLevelIds.size,
+        deletedLessonsCount: childLessonIds.size,
+        auditLogged: audit.logged,
+      });
       return;
     }
 

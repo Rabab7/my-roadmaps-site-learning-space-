@@ -29,7 +29,7 @@ import type {
   MilestoneItem,
   SubjectItem,
 } from '../src/app/core/models/curriculum.models';
-import { AdminApiService } from '../src/app/core/services/admin-api.service';
+import { AdminApiError, AdminApiService } from '../src/app/core/services/admin-api.service';
 import { TrackerStoreService } from '../src/app/core/services/tracker-store.service';
 import {
   detectMilestoneCycle,
@@ -957,11 +957,13 @@ test('CMS Redesign 11: Builder and Milestone Manager components work cleanly wit
     msCmp.openNewMilestone();
     assert.ok(msCmp.editorDraft());
 
-    // Source-level compliance checks across admin components
+    // Source-level compliance checks across admin & shared modal components
     const adminFiles = [
       'src/app/features/admin/admin-dashboard.component.ts',
       'src/app/features/admin/admin-track-builder.component.ts',
       'src/app/features/admin/admin-milestone-manager.component.ts',
+      'src/app/features/admin/lesson-preview.component.ts',
+      'src/app/features/shared/confirm-modal.component.ts',
     ];
     for (const rel of adminFiles) {
       const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
@@ -971,6 +973,226 @@ test('CMS Redesign 11: Builder and Milestone Manager components work cleanly wit
       assert.equal(src.includes('ngModel'), false, `${rel} must not use ngModel`);
       assert.equal(src.includes('standalone: true'), false, `${rel} must not declare standalone: true`);
     }
+  } finally {
+    env.destroy();
+  }
+});
+
+// =====================================================================
+// 12. SAFE DELETE TRACK CASCADE & 409 ARCHIVE FALLBACK GUARDS
+// =====================================================================
+
+test('CMS Redesign 12: deleteTrack safely deletes unpublished unreferenced tracks with child levels/lessons and enforces 409 ARCHIVE_REQUIRED otherwise', async () => {
+  const db = createFullCmsDb({ progressRows: [{ user_id: STUDENT_ID, lessons: { 'js1-1': true } }] });
+  await runCmsServer(db, async (baseUrl) => {
+    await callCms(baseUrl, { action: 'seedBaseline' });
+
+    // Published baseline track cannot be deleted -> 409 ARCHIVE_REQUIRED
+    const pubDelete = await callCms(baseUrl, { action: 'deleteTrack', trackId: SUBJECTS[0].id }, 'PATCH');
+    assert.equal(pubDelete.status, 409);
+    assert.equal(pubDelete.json['code'], 'ARCHIVE_REQUIRED');
+
+    // Unpublished draft track with nested level & lesson
+    const trRes = await callCms(baseUrl, { action: 'createTrack', name: 'Disposable Track' });
+    assert.equal(trRes.status, 200);
+    const trackId = String(trRes.json['id']);
+
+    const lvRes = await callCms(baseUrl, { action: 'createLevel', trackId, name: 'Disposable Level' });
+    assert.equal(lvRes.status, 200);
+    const levelId = String(lvRes.json['id']);
+
+    const leRes = await callCms(baseUrl, { action: 'createLesson', trackId, levelId, title: 'Disposable Lesson' });
+    assert.equal(leRes.status, 200);
+    const lessonId = String(leRes.json['id']);
+
+    // Referenced by a draft milestone -> 409 ARCHIVE_REQUIRED
+    const msRef = await callCms(baseUrl, {
+      action: 'createMilestone',
+      stage: 'Draft Stage',
+      title: 'Ref Track Milestone',
+      target: trackId,
+    });
+    assert.equal(msRef.status, 200);
+    const msId = String(msRef.json['id']);
+
+    const refBlocked = await callCms(baseUrl, { action: 'deleteTrack', trackId }, 'PATCH');
+    assert.equal(refBlocked.status, 409);
+    assert.equal(refBlocked.json['code'], 'ARCHIVE_REQUIRED');
+
+    // Remove milestone reference, then simulate student progress on lesson -> 409 ARCHIVE_REQUIRED
+    assert.equal((await callCms(baseUrl, { action: 'deleteMilestone', milestoneId: msId }, 'PATCH')).status, 200);
+    db.state.progress.push({ user_id: STUDENT_ID, lessons: { [lessonId]: true } });
+    const progressBlocked = await callCms(baseUrl, { action: 'deleteTrack', trackId }, 'PATCH');
+    assert.equal(progressBlocked.status, 409);
+    assert.equal(progressBlocked.json['code'], 'ARCHIVE_REQUIRED');
+
+    // Clear simulated student progress -> deleteTrack cascades levels & lessons cleanly
+    db.state.progress.pop();
+    const okDelete = await callCms(baseUrl, { action: 'deleteTrack', trackId }, 'PATCH');
+    assert.equal(okDelete.status, 200);
+    assert.equal(okDelete.json['deleted'], true);
+    assert.equal(okDelete.json['deletedLevelsCount'], 1);
+    assert.equal(okDelete.json['deletedLessonsCount'], 1);
+    assert.equal(db.state.tracks.some((t) => t['id'] === trackId), false);
+    assert.equal(db.state.levels.some((l) => l['id'] === levelId), false);
+    assert.equal(db.state.lessons.some((l) => l['id'] === lessonId), false);
+    assert.ok(db.state.auditLogs.some((log) => log['action'] === 'curriculum.track.deleted'));
+  });
+});
+
+// =====================================================================
+// 13. UI DELETE ACTIONS, ARCHIVE FALLBACK & THEME CONTRAST / RESPONSIVE CSS
+// =====================================================================
+
+test('CMS Redesign 13: Dashboard, Track Builder & Milestone Manager wire delete actions with archive fallback and high-contrast CSS tokens', async () => {
+  const store = makeFakeStore(true);
+  const mutateCalls: Array<{ action: string; payload: Record<string, unknown> }> = [];
+  let forceArchiveFallback = false;
+
+  const fakeAdminApi = {
+    async mutateCurriculum(action: string, payload: Record<string, unknown>) {
+      mutateCalls.push({ action, payload });
+      if (forceArchiveFallback && action.startsWith('delete')) {
+        throw new AdminApiError(
+          'Published or referenced item cannot be deleted.',
+          409,
+          'ARCHIVE_REQUIRED',
+        );
+      }
+      return { ok: true, id: 'ok-id' };
+    },
+    async getCurriculum() {
+      return { ok: true, tracks: [], milestones: [], totals: {} } as unknown as AdminCurriculumResponse;
+    },
+  };
+
+  const env = createEnvironmentInjector(
+    [
+      { provide: AdminApiService, useValue: fakeAdminApi },
+      { provide: TrackerStoreService, useValue: store },
+      { provide: ActivatedRoute, useValue: { queryParamMap: of(new Map()) } },
+      { provide: Router, useValue: { navigateByUrl: async () => true } },
+      { provide: DestroyRef, useValue: { onDestroy() {} } },
+    ],
+    undefined as unknown as EnvironmentInjector,
+  );
+
+  try {
+    const dashboard = runInInjectionContext(env, () => new AdminDashboardComponent());
+    // Stub loadCurriculum to avoid network call in unit injector test
+    (dashboard as unknown as { loadCurriculum: () => Promise<void> }).loadCurriculum = async () => {};
+
+    await dashboard.deleteCurriculumTrack({
+      trackId: 'draft-track',
+      trackName: 'Draft Track',
+    } as never);
+    await dashboard.deleteCurriculumLevel({
+      id: 'draft-lvl',
+      name: 'Draft Level',
+    } as never);
+    await dashboard.deleteCurriculumLesson({
+      id: 'draft-les',
+      title: 'Draft Lesson',
+    } as never);
+
+    assert.deepEqual(
+      mutateCalls.map((c) => c.action),
+      ['deleteTrack', 'deleteLevel', 'deleteLesson'],
+    );
+
+    // 409 ARCHIVE_REQUIRED automatically offers & triggers archive action
+    forceArchiveFallback = true;
+    mutateCalls.length = 0;
+    await dashboard.deleteCurriculumTrack({
+      trackId: 'pub-track',
+      trackName: 'Published Track',
+    } as never);
+    assert.deepEqual(
+      mutateCalls.map((c) => c.action),
+      ['deleteTrack', 'archiveTrack'],
+    );
+
+    // Track builder Delete Track triggers deleteTrack & closeAfter: true
+    forceArchiveFallback = false;
+    mutateCalls.length = 0;
+    const builderCmp = runInInjectionContext(env, () => new AdminTrackBuilderComponent());
+    const builderDraft = createEmptyTrackBuilder();
+    builderDraft.savedTrackId = 'saved-draft-track';
+    builderDraft.name = 'Saved Draft Track';
+    builderCmp.draft.set(builderDraft);
+    const savedEvents: Array<{ closeAfter: boolean }> = [];
+    builderCmp.savedDraftChanged.subscribe((ev) => savedEvents.push(ev));
+    await builderCmp.deleteSavedTrack();
+    assert.deepEqual(
+      mutateCalls.map((c) => c.action),
+      ['deleteTrack'],
+    );
+    assert.deepEqual(savedEvents, [{ closeAfter: true }]);
+
+    // Milestone Manager Delete from Edit modal clears editorDraft
+    mutateCalls.length = 0;
+    const msCmp = runInInjectionContext(env, () => new AdminMilestoneManagerComponent());
+    msCmp.openEditMilestone({
+      id: 'ms-draft-1',
+      stage: 'Stage 8',
+      title: 'Draft Milestone',
+      description: '',
+      target: 'js',
+      next: '',
+      required: [],
+      recommended: [],
+      prerequisites: [],
+      skills: [],
+      parallel: [],
+    });
+    assert.ok(msCmp.editorDraft());
+    await msCmp.deleteCurrentMilestone();
+    assert.equal(msCmp.editorDraft(), null);
+    assert.deepEqual(
+      mutateCalls.map((c) => c.action),
+      ['deleteMilestone'],
+    );
+
+    // Verify theme contrast CSS rules & delete buttons exist across files
+    const stylesCss = fs.readFileSync(path.resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    for (const token of [
+      'color-scheme: light;',
+      'color-scheme: dark;',
+      '--input-bg:',
+      '--input-text:',
+      '--option-bg:',
+      ':-webkit-autofill',
+      'textarea:focus-visible',
+      '.admin-danger-btn-solid',
+      '.admin-warn-btn',
+      '@media (max-width: 768px)',
+      '@media (max-width: 480px)',
+    ]) {
+      assert.ok(stylesCss.includes(token), `styles.css must include ${token}`);
+    }
+
+    const dashSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/features/admin/admin-dashboard.component.ts'),
+      'utf8',
+    );
+    assert.ok(dashSrc.includes('deleteCurriculumTrack(track)'));
+    assert.ok(dashSrc.includes('deleteCurriculumLevel(lvl)'));
+    assert.ok(dashSrc.includes('deleteCurriculumLesson(les)'));
+
+    const builderSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/features/admin/admin-track-builder.component.ts'),
+      'utf8',
+    );
+    assert.ok(builderSrc.includes('deleteSavedTrack()'));
+    assert.ok(builderSrc.includes('Delete Level'));
+    assert.ok(builderSrc.includes('Delete Lesson'));
+
+    const msSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/features/admin/admin-milestone-manager.component.ts'),
+      'utf8',
+    );
+    assert.ok(msSrc.includes('deleteCurrentMilestone()'));
+    assert.ok(msSrc.includes('deleteOrFallbackArchive(ms)'));
   } finally {
     env.destroy();
   }

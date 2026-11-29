@@ -41,7 +41,7 @@ import {
   selector: 'app-admin-track-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(document:keydown.escape)': 'requestClose()',
+    '(document:keydown.escape)': 'onEscapeKey()',
   },
   template: `
     <div
@@ -96,6 +96,16 @@ import {
           </div>
 
           <div class="admin-builder-header-actions">
+            @if (draft().savedTrackId) {
+              <button
+                type="button"
+                class="secondary-btn admin-danger-btn"
+                [disabled]="saving() || busy()"
+                (click)="deleteSavedTrack()"
+              >
+                Delete Track
+              </button>
+            }
             <button
               type="button"
               class="secondary-btn"
@@ -398,8 +408,9 @@ import {
                           class="step-mini-btn admin-danger-btn"
                           [disabled]="saving() || busy()"
                           (click)="removeOrDeleteLevel(lIdx)"
+                          title="Delete this level"
                         >
-                          {{ lvl.savedId ? 'Remove' : 'Delete' }}
+                          Delete Level
                         </button>
                       </div>
                     </div>
@@ -491,16 +502,19 @@ import {
                                     }
                                   </div>
                                 }
-                                <select
-                                  [value]="''"
-                                  (change)="addRoadmapNoteRequiredFromSelect(lIdx, $any($event.target))"
-                                  aria-label="Add required lesson to roadmap note"
-                                >
-                                  <option value="">+ Pick a lesson from curriculum...</option>
-                                  @for (opt of availableLessonOptions(); track opt.id) {
-                                    <option [value]="opt.id">{{ opt.label }}</option>
-                                  }
-                                </select>
+                                <label class="field-group admin-field-sm">
+                                  <span>Add Required Lesson</span>
+                                  <select
+                                    [value]="''"
+                                    (change)="addRoadmapNoteRequiredFromSelect(lIdx, $any($event.target))"
+                                    aria-label="Add required lesson to roadmap note"
+                                  >
+                                    <option value="">+ Pick a lesson from curriculum...</option>
+                                    @for (opt of availableLessonOptions(); track opt.id) {
+                                      <option [value]="opt.id">{{ opt.label }}</option>
+                                    }
+                                  </select>
+                                </label>
                               </div>
 
                               <div class="admin-builder-subblock">
@@ -514,13 +528,16 @@ import {
                                   <div class="admin-cms-inline-row">
                                     <input
                                       type="text"
+                                      dir="auto"
                                       [value]="lnk.label"
                                       (input)="updateRoadmapNoteLink(lIdx, linkIdx, 'label', $any($event.target).value)"
                                       placeholder="Button label (e.g. Review TypeScript)"
+                                      aria-label="Related track link label"
                                     />
                                     <select
                                       [value]="lnk.subjectId"
                                       (change)="updateRoadmapNoteLink(lIdx, linkIdx, 'subjectId', $any($event.target).value)"
+                                      aria-label="Target track"
                                     >
                                       <option value="">Select target track...</option>
                                       @for (tr of allTracks(); track tr.trackId) {
@@ -626,8 +643,9 @@ import {
                                         class="step-mini-btn admin-danger-btn"
                                         [disabled]="saving() || busy()"
                                         (click)="removeOrDeleteLesson(lIdx, lesIdx)"
+                                        title="Delete this lesson"
                                       >
-                                        {{ les.savedId ? 'Remove' : 'Delete' }}
+                                        Delete Lesson
                                       </button>
                                     </div>
                                   </div>
@@ -818,54 +836,75 @@ import {
                                           @for (res of les.arResources; track $index; let rIdx = $index) {
                                             <div class="admin-cms-resource-card">
                                               <div class="admin-cms-form-grid">
-                                                <input
-                                                  type="text"
-                                                  dir="auto"
-                                                  [value]="res.title || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'title', $any($event.target).value)"
-                                                  placeholder="Resource title *"
-                                                />
-                                                <input
-                                                  type="url"
-                                                  [value]="res.url || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'url', $any($event.target).value)"
-                                                  placeholder="https://... *"
-                                                />
-                                                <select
-                                                  [value]="res.type || 'Articles & Tutorials'"
-                                                  (change)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'type', $any($event.target).value)"
-                                                >
-                                                  @for (cat of resourceCategories; track cat) {
-                                                    <option [value]="cat">{{ cat }}</option>
-                                                  }
-                                                </select>
-                                                <input
-                                                  type="text"
-                                                  dir="auto"
-                                                  [value]="res.author || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'author', $any($event.target).value)"
-                                                  placeholder="Author / Channel"
-                                                />
-                                                <input
-                                                  type="text"
-                                                  [value]="res.format || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'format', $any($event.target).value)"
-                                                  placeholder="Format (Video, Article...)"
-                                                />
-                                                <input
-                                                  type="text"
-                                                  [value]="res.duration || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'duration', $any($event.target).value)"
-                                                  placeholder="Duration (optional, e.g. 25m)"
-                                                />
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Title <strong class="admin-required-mark">*</strong></span>
+                                                  <input
+                                                    type="text"
+                                                    dir="auto"
+                                                    [value]="res.title || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'title', $any($event.target).value)"
+                                                    placeholder="Resource title *"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>URL <strong class="admin-required-mark">*</strong></span>
+                                                  <input
+                                                    type="url"
+                                                    [value]="res.url || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'url', $any($event.target).value)"
+                                                    placeholder="https://... *"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Category</span>
+                                                  <select
+                                                    [value]="res.type || 'Articles & Tutorials'"
+                                                    (change)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'type', $any($event.target).value)"
+                                                  >
+                                                    @for (cat of resourceCategories; track cat) {
+                                                      <option [value]="cat">{{ cat }}</option>
+                                                    }
+                                                  </select>
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Author / Channel</span>
+                                                  <input
+                                                    type="text"
+                                                    dir="auto"
+                                                    [value]="res.author || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'author', $any($event.target).value)"
+                                                    placeholder="Author / Channel"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Format</span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="res.format || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'format', $any($event.target).value)"
+                                                    placeholder="Format (Video, Article...)"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Duration</span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="res.duration || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'duration', $any($event.target).value)"
+                                                    placeholder="Duration (optional, e.g. 25m)"
+                                                  />
+                                                </label>
                                               </div>
-                                              <input
-                                                type="text"
-                                                dir="auto"
-                                                [value]="res.why || ''"
-                                                (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'why', $any($event.target).value)"
-                                                placeholder="Why this resource helps the student"
-                                              />
+                                              <label class="field-group admin-field-sm">
+                                                <span>Why It Helps</span>
+                                                <input
+                                                  type="text"
+                                                  dir="auto"
+                                                  [value]="res.why || ''"
+                                                  (input)="updateResourceField(lIdx, lesIdx, 'ar', rIdx, 'why', $any($event.target).value)"
+                                                  placeholder="Why this resource helps the student"
+                                                />
+                                              </label>
                                               <div class="admin-cms-row-meta">
                                                 <code class="admin-curriculum-lesson-id">{{ res.id || 'auto-id' }}</code>
                                                 <button
@@ -873,7 +912,7 @@ import {
                                                   class="step-mini-btn admin-danger-btn"
                                                   (click)="removeResourceRow(lIdx, lesIdx, 'ar', rIdx)"
                                                 >
-                                                  Remove Resource
+                                                  Delete Resource
                                                 </button>
                                               </div>
                                             </div>
@@ -899,51 +938,72 @@ import {
                                           @for (res of les.enResources; track $index; let rIdx = $index) {
                                             <div class="admin-cms-resource-card">
                                               <div class="admin-cms-form-grid">
-                                                <input
-                                                  type="text"
-                                                  [value]="res.title || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'title', $any($event.target).value)"
-                                                  placeholder="Resource title *"
-                                                />
-                                                <input
-                                                  type="url"
-                                                  [value]="res.url || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'url', $any($event.target).value)"
-                                                  placeholder="https://... *"
-                                                />
-                                                <select
-                                                  [value]="res.type || 'Official Documentation'"
-                                                  (change)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'type', $any($event.target).value)"
-                                                >
-                                                  @for (cat of resourceCategories; track cat) {
-                                                    <option [value]="cat">{{ cat }}</option>
-                                                  }
-                                                </select>
-                                                <input
-                                                  type="text"
-                                                  [value]="res.author || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'author', $any($event.target).value)"
-                                                  placeholder="Author / Site"
-                                                />
-                                                <input
-                                                  type="text"
-                                                  [value]="res.format || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'format', $any($event.target).value)"
-                                                  placeholder="Format (Docs, Video, Interactive...)"
-                                                />
-                                                <input
-                                                  type="text"
-                                                  [value]="res.duration || ''"
-                                                  (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'duration', $any($event.target).value)"
-                                                  placeholder="Duration (optional, e.g. 20m)"
-                                                />
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Title <strong class="admin-required-mark">*</strong></span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="res.title || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'title', $any($event.target).value)"
+                                                    placeholder="Resource title *"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>URL <strong class="admin-required-mark">*</strong></span>
+                                                  <input
+                                                    type="url"
+                                                    [value]="res.url || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'url', $any($event.target).value)"
+                                                    placeholder="https://... *"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Category</span>
+                                                  <select
+                                                    [value]="res.type || 'Official Documentation'"
+                                                    (change)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'type', $any($event.target).value)"
+                                                  >
+                                                    @for (cat of resourceCategories; track cat) {
+                                                      <option [value]="cat">{{ cat }}</option>
+                                                    }
+                                                  </select>
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Author / Site</span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="res.author || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'author', $any($event.target).value)"
+                                                    placeholder="Author / Site"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Format</span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="res.format || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'format', $any($event.target).value)"
+                                                    placeholder="Format (Docs, Video, Interactive...)"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Duration</span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="res.duration || ''"
+                                                    (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'duration', $any($event.target).value)"
+                                                    placeholder="Duration (optional, e.g. 20m)"
+                                                  />
+                                                </label>
                                               </div>
-                                              <input
-                                                type="text"
-                                                [value]="res.why || ''"
-                                                (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'why', $any($event.target).value)"
-                                                placeholder="Why this resource helps the student"
-                                              />
+                                              <label class="field-group admin-field-sm">
+                                                <span>Why It Helps</span>
+                                                <input
+                                                  type="text"
+                                                  [value]="res.why || ''"
+                                                  (input)="updateResourceField(lIdx, lesIdx, 'en', rIdx, 'why', $any($event.target).value)"
+                                                  placeholder="Why this resource helps the student"
+                                                />
+                                              </label>
                                               <div class="admin-cms-row-meta">
                                                 <code class="admin-curriculum-lesson-id">{{ res.id || 'auto-id' }}</code>
                                                 <button
@@ -951,7 +1011,7 @@ import {
                                                   class="step-mini-btn admin-danger-btn"
                                                   (click)="removeResourceRow(lIdx, lesIdx, 'en', rIdx)"
                                                 >
-                                                  Remove Resource
+                                                  Delete Resource
                                                 </button>
                                               </div>
                                             </div>
@@ -977,41 +1037,56 @@ import {
                                           @for (ex of les.exercises; track $index; let eIdx = $index) {
                                             <div class="admin-cms-resource-card">
                                               <div class="admin-cms-form-grid">
-                                                <input
-                                                  type="text"
-                                                  dir="auto"
-                                                  [value]="ex.title || ''"
-                                                  (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'title', $any($event.target).value)"
-                                                  placeholder="Exercise title *"
-                                                />
-                                                <select
-                                                  [value]="ex.level || 'Easy'"
-                                                  (change)="updateExerciseField(lIdx, lesIdx, eIdx, 'level', $any($event.target).value)"
-                                                >
-                                                  <option value="Easy">Easy</option>
-                                                  <option value="Medium">Medium</option>
-                                                  <option value="Hard">Hard</option>
-                                                </select>
-                                                <input
-                                                  type="text"
-                                                  [value]="ex.topic || ''"
-                                                  (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'topic', $any($event.target).value)"
-                                                  placeholder="Topic (e.g. Async JS)"
-                                                />
-                                                <input
-                                                  type="url"
-                                                  [value]="ex.url || ''"
-                                                  (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'url', $any($event.target).value)"
-                                                  placeholder="https://... (optional)"
-                                                />
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Exercise Title <strong class="admin-required-mark">*</strong></span>
+                                                  <input
+                                                    type="text"
+                                                    dir="auto"
+                                                    [value]="ex.title || ''"
+                                                    (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'title', $any($event.target).value)"
+                                                    placeholder="Exercise title *"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Level</span>
+                                                  <select
+                                                    [value]="ex.level || 'Easy'"
+                                                    (change)="updateExerciseField(lIdx, lesIdx, eIdx, 'level', $any($event.target).value)"
+                                                  >
+                                                    <option value="Easy">Easy</option>
+                                                    <option value="Medium">Medium</option>
+                                                    <option value="Hard">Hard</option>
+                                                  </select>
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Topic</span>
+                                                  <input
+                                                    type="text"
+                                                    [value]="ex.topic || ''"
+                                                    (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'topic', $any($event.target).value)"
+                                                    placeholder="Topic (e.g. Async JS)"
+                                                  />
+                                                </label>
+                                                <label class="field-group admin-field-sm">
+                                                  <span>Practice URL</span>
+                                                  <input
+                                                    type="url"
+                                                    [value]="ex.url || ''"
+                                                    (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'url', $any($event.target).value)"
+                                                    placeholder="https://... (optional)"
+                                                  />
+                                                </label>
                                               </div>
-                                              <textarea
-                                                rows="2"
-                                                dir="auto"
-                                                [value]="ex.description || ''"
-                                                (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'description', $any($event.target).value)"
-                                                placeholder="Exercise prompt and expected output..."
-                                              ></textarea>
+                                              <label class="field-group admin-field-sm">
+                                                <span>Instructions &amp; Expected Output</span>
+                                                <textarea
+                                                  rows="2"
+                                                  dir="auto"
+                                                  [value]="ex.description || ''"
+                                                  (input)="updateExerciseField(lIdx, lesIdx, eIdx, 'description', $any($event.target).value)"
+                                                  placeholder="Exercise prompt and expected output..."
+                                                ></textarea>
+                                              </label>
                                               <div class="admin-cms-row-meta">
                                                 <code class="admin-curriculum-lesson-id">{{ ex.id || 'auto-id' }}</code>
                                                 <button
@@ -1019,7 +1094,7 @@ import {
                                                   class="step-mini-btn admin-danger-btn"
                                                   (click)="removeExerciseRow(lIdx, lesIdx, eIdx)"
                                                 >
-                                                  Remove Exercise
+                                                  Delete Exercise
                                                 </button>
                                               </div>
                                             </div>
@@ -1078,6 +1153,7 @@ export class AdminTrackBuilderComponent {
   readonly allTracks = input<readonly AdminCurriculumTrack[]>([]);
   readonly publishedVersion = input<number | null>(null);
   readonly busy = input(false);
+  readonly previewOpen = input(false);
 
   readonly closed = output<void>();
   readonly savedDraftChanged = output<{ closeAfter: boolean }>();
@@ -1179,6 +1255,11 @@ export class AdminTrackBuilderComponent {
     return match ? match.label : id;
   }
 
+  onEscapeKey(): void {
+    if (this.store.confirmDialog().open || this.previewOpen()) return;
+    void this.requestClose();
+  }
+
   onBackdropClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) {
       void this.requestClose();
@@ -1196,6 +1277,45 @@ export class AdminTrackBuilderComponent {
       if (!ok) return;
     }
     this.closed.emit();
+  }
+
+  async deleteSavedTrack(): Promise<void> {
+    const trackId = this.draft().savedTrackId;
+    if (!trackId || this.saving() || this.busy()) return;
+    const trackTitle = this.draft().name.trim() || trackId;
+    const confirmed = await this.store.askConfirm(
+      'Delete Draft Track?',
+      `Permanently remove track "${trackTitle}" and its levels/lessons from the draft workspace? If it is already published or referenced by student progress or milestones, archiving will be offered instead.`,
+      'Delete Track',
+    );
+    if (!confirmed) return;
+
+    this.saving.set(true);
+    try {
+      await this.adminApi.mutateCurriculum('deleteTrack', { trackId }, 'PATCH');
+      this.store.showToast('Unpublished draft track deleted.', 'success');
+      this.savedDraftChanged.emit({ closeAfter: true });
+    } catch (err) {
+      if (err instanceof AdminApiError && err.code === 'ARCHIVE_REQUIRED') {
+        const archiveOk = await this.store.askConfirm(
+          'Archive Track Instead?',
+          `${err.message} Archive "${trackTitle}" instead so student progress stays safe?`,
+          'Archive Track',
+        );
+        if (archiveOk) {
+          await this.adminApi.mutateCurriculum('archiveTrack', { trackId }, 'PATCH');
+          this.store.showToast('Track archived in draft.', 'success');
+          this.savedDraftChanged.emit({ closeAfter: true });
+        }
+      } else {
+        this.store.showToast(
+          err instanceof Error ? err.message : 'Unable to delete track.',
+          'error',
+        );
+      }
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   updateTrackField(

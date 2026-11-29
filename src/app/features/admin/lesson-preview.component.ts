@@ -45,11 +45,12 @@ export function sanitizePreviewHttpUrl(rawUrl: string): string {
   selector: 'app-admin-lesson-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(document:keydown.escape)': 'closed.emit()',
+    '(document:keydown.escape)': 'onEscapeKey()',
   },
   template: `
     <div
       class="admin-preview-backdrop"
+      [class.is-elevated]="elevated()"
       role="presentation"
       (click)="onBackdropClick($event)"
     >
@@ -362,6 +363,8 @@ export class LessonPreviewComponent {
   readonly guestPreviewEnabled = input<boolean>(true);
   readonly freeLessonsPerTrack = input<number>(1);
   readonly initialAudience = input<'student' | 'guest'>('student');
+  readonly elevated = input(false);
+  readonly suppressEscape = input(false);
 
   readonly closed = output<void>();
 
@@ -404,6 +407,12 @@ export class LessonPreviewComponent {
 
   exerciseTrackKey(lessonId: string, ex: ExerciseItem, index: number): string {
     return getExerciseCanonicalId(lessonId, ex, index);
+  }
+
+  onEscapeKey(): void {
+    if (!this.suppressEscape()) {
+      this.closed.emit();
+    }
   }
 
   onBackdropClick(event: MouseEvent): void {

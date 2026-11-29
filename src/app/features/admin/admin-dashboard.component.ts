@@ -673,6 +673,16 @@ function isValidOptionalHttpUrl(raw: string): boolean {
                     >
                       Seed Official Baseline
                     </button>
+                    @if (isBaselineReady()) {
+                      <button
+                        type="button"
+                        class="secondary-btn"
+                        [disabled]="cmsBusy()"
+                        (click)="syncCurriculumBaselineResources()"
+                      >
+                        Sync Official Resources
+                      </button>
+                    }
                     @if (curriculumMode() === 'draft') {
                       <button
                         type="button"
@@ -926,11 +936,20 @@ function isValidOptionalHttpUrl(raw: string): boolean {
                                 <button
                                   type="button"
                                   class="step-mini-btn"
-                                  [class.admin-danger-btn]="!track.isArchived"
+                                  [class.admin-warn-btn]="!track.isArchived"
                                   [disabled]="cmsBusy()"
                                   (click)="toggleTrackArchive(track)"
                                 >
                                   {{ track.isArchived ? 'Restore Track' : 'Archive Track' }}
+                                </button>
+                                <button
+                                  type="button"
+                                  class="step-mini-btn admin-danger-btn"
+                                  [disabled]="cmsBusy()"
+                                  (click)="deleteCurriculumTrack(track)"
+                                  title="Delete track"
+                                >
+                                  Delete Track
                                 </button>
                               </div>
                             }
@@ -998,11 +1017,20 @@ function isValidOptionalHttpUrl(raw: string): boolean {
                                     <button
                                       type="button"
                                       class="step-mini-btn"
-                                      [class.admin-danger-btn]="!lvl.isArchived"
+                                      [class.admin-warn-btn]="!lvl.isArchived"
                                       [disabled]="cmsBusy()"
                                       (click)="toggleLevelArchive(lvl)"
                                     >
                                       {{ lvl.isArchived ? 'Restore Level' : 'Archive Level' }}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="step-mini-btn admin-danger-btn"
+                                      [disabled]="cmsBusy()"
+                                      (click)="deleteCurriculumLevel(lvl)"
+                                      title="Delete level"
+                                    >
+                                      Delete Level
                                     </button>
                                   </div>
                                 }
@@ -1088,11 +1116,20 @@ function isValidOptionalHttpUrl(raw: string): boolean {
                                           <button
                                             type="button"
                                             class="step-mini-btn"
-                                            [class.admin-danger-btn]="!les.isArchived"
+                                            [class.admin-warn-btn]="!les.isArchived"
                                             [disabled]="cmsBusy()"
                                             (click)="toggleLessonArchive(les)"
                                           >
                                             {{ les.isArchived ? 'Restore' : 'Archive' }}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            class="step-mini-btn admin-danger-btn"
+                                            [disabled]="cmsBusy()"
+                                            (click)="deleteCurriculumLesson(les)"
+                                            title="Delete lesson"
+                                          >
+                                            Delete
                                           </button>
                                         }
                                       </div>
@@ -1621,6 +1658,7 @@ function isValidOptionalHttpUrl(raw: string): boolean {
               [allTracks]="curriculum()?.tracks || []"
               [publishedVersion]="curriculum()?.publishedVersion ?? null"
               [busy]="cmsBusy()"
+              [previewOpen]="!!previewTarget()"
               (closed)="closeNestedTrackBuilder()"
               (savedDraftChanged)="onNestedBuilderSaved($event)"
               (previewLessonRequested)="openNestedLessonPreview($event)"
@@ -1637,6 +1675,8 @@ function isValidOptionalHttpUrl(raw: string): boolean {
               [guestPreviewEnabled]="curriculum()?.guestPreviewPolicy?.enabled ?? true"
               [freeLessonsPerTrack]="curriculum()?.guestPreviewPolicy?.freeLessonsPerTrack ?? 1"
               [initialAudience]="target.audience"
+              [elevated]="!!nestedTrackBuilderState()"
+              [suppressEscape]="store.confirmDialog().open"
               (closed)="closeLessonPreview()"
             />
           }
@@ -2653,6 +2693,30 @@ export class AdminDashboardComponent implements OnInit {
     }
   }
 
+  async syncCurriculumBaselineResources(): Promise<void> {
+    const confirmed = await this.store.askConfirm(
+      'Sync Official Lesson Resources & Practice',
+      'Update official baseline lessons in the draft workspace with the latest topic-specific Arabic/English resources and no-login exercises? Custom lessons, sort order, archive states, and student progress stay untouched. Click Publish Draft Release afterward to push updates live.',
+      'Sync Resources',
+    );
+    if (!confirmed) return;
+
+    this.cmsBusy.set(true);
+    try {
+      const res = await this.adminApi.mutateCurriculum('syncBaselineResources');
+      this.curriculumMode.set('draft');
+      await this.loadCurriculum();
+      this.store.showToast(
+        `Synced official resources across ${res.updatedLessons ?? 0} lessons (${res.insertedMissingLessons ?? 0} missing added) in draft. Click Publish Draft Release to push live.`,
+        res.auditLogged === false ? 'default' : 'success',
+      );
+    } catch (err) {
+      this.handleCmsError(err, 'Failed to sync official lesson resources.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
   async publishCurriculumDraft(): Promise<void> {
     const confirmed = await this.store.askConfirm(
       'Publish Curriculum Draft Release',
@@ -2821,6 +2885,44 @@ export class AdminDashboardComponent implements OnInit {
     }
   }
 
+  async deleteCurriculumTrack(track: AdminCurriculumTrack): Promise<void> {
+    if (this.cmsBusy()) return;
+    const confirmed = await this.store.askConfirm(
+      'Delete Draft Track?',
+      `Permanently remove "${track.trackName}" and its levels/lessons from the draft workspace? If this track is already published or referenced by student progress or milestones, archiving will be offered instead.`,
+      'Delete Track',
+    );
+    if (!confirmed) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum('deleteTrack', { trackId: track.trackId }, 'PATCH');
+      await this.loadCurriculum();
+      this.store.showToast('Unpublished draft track deleted.', 'success');
+    } catch (err) {
+      if (err instanceof AdminApiError && err.code === 'ARCHIVE_REQUIRED') {
+        const archiveOk = await this.store.askConfirm(
+          'Archive Track Instead?',
+          `${err.message} Archive "${track.trackName}" instead so student progress stays safe?`,
+          'Archive Track',
+        );
+        if (archiveOk) {
+          try {
+            await this.adminApi.mutateCurriculum('archiveTrack', { trackId: track.trackId }, 'PATCH');
+            await this.loadCurriculum();
+            this.store.showToast('Track archived in draft.', 'success');
+          } catch (archiveErr) {
+            this.handleCmsError(archiveErr, 'Failed to archive track.');
+          }
+        }
+      } else {
+        this.handleCmsError(err, 'Failed to delete track.');
+      }
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
   openNewLevelEditor(trackId: string): void {
     this.levelEditorMode.set('create');
     this.levelEditorTrackId.set(trackId);
@@ -2931,6 +3033,44 @@ export class AdminDashboardComponent implements OnInit {
       );
     } catch (err) {
       this.handleCmsError(err, 'Failed to update level archive state.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async deleteCurriculumLevel(level: AdminCurriculumLevel): Promise<void> {
+    if (this.cmsBusy()) return;
+    const confirmed = await this.store.askConfirm(
+      'Delete Draft Level?',
+      `Permanently remove "${level.name}" and its draft lessons from the draft workspace? If it is already published or referenced by student progress or milestones, archiving will be offered instead.`,
+      'Delete Level',
+    );
+    if (!confirmed) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum('deleteLevel', { levelId: level.id }, 'PATCH');
+      await this.loadCurriculum();
+      this.store.showToast('Unpublished draft level deleted.', 'success');
+    } catch (err) {
+      if (err instanceof AdminApiError && err.code === 'ARCHIVE_REQUIRED') {
+        const archiveOk = await this.store.askConfirm(
+          'Archive Level Instead?',
+          `${err.message} Archive "${level.name}" instead so student progress stays safe?`,
+          'Archive Level',
+        );
+        if (archiveOk) {
+          try {
+            await this.adminApi.mutateCurriculum('archiveLevel', { levelId: level.id }, 'PATCH');
+            await this.loadCurriculum();
+            this.store.showToast('Level archived in draft.', 'success');
+          } catch (archiveErr) {
+            this.handleCmsError(archiveErr, 'Failed to archive level.');
+          }
+        }
+      } else {
+        this.handleCmsError(err, 'Failed to delete level.');
+      }
     } finally {
       this.cmsBusy.set(false);
     }
@@ -3350,6 +3490,44 @@ export class AdminDashboardComponent implements OnInit {
       );
     } catch (err) {
       this.handleCmsError(err, 'Failed to update lesson archive state.');
+    } finally {
+      this.cmsBusy.set(false);
+    }
+  }
+
+  async deleteCurriculumLesson(lesson: AdminCurriculumLesson): Promise<void> {
+    if (this.cmsBusy()) return;
+    const confirmed = await this.store.askConfirm(
+      'Delete Draft Lesson?',
+      `Permanently remove "${lesson.title}" from the draft workspace? If it is already published or referenced by student progress, custom resources, or milestones, archiving will be offered instead.`,
+      'Delete Lesson',
+    );
+    if (!confirmed) return;
+
+    this.cmsBusy.set(true);
+    try {
+      await this.adminApi.mutateCurriculum('deleteLesson', { lessonId: lesson.id }, 'PATCH');
+      await this.loadCurriculum();
+      this.store.showToast('Unpublished draft lesson deleted.', 'success');
+    } catch (err) {
+      if (err instanceof AdminApiError && err.code === 'ARCHIVE_REQUIRED') {
+        const archiveOk = await this.store.askConfirm(
+          'Archive Lesson Instead?',
+          `${err.message} Archive "${lesson.title}" instead so student progress stays safe?`,
+          'Archive Lesson',
+        );
+        if (archiveOk) {
+          try {
+            await this.adminApi.mutateCurriculum('archiveLesson', { lessonId: lesson.id }, 'PATCH');
+            await this.loadCurriculum();
+            this.store.showToast('Lesson archived in draft.', 'success');
+          } catch (archiveErr) {
+            this.handleCmsError(archiveErr, 'Failed to archive lesson.');
+          }
+        }
+      } else {
+        this.handleCmsError(err, 'Failed to delete lesson.');
+      }
     } finally {
       this.cmsBusy.set(false);
     }

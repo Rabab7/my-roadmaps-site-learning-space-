@@ -21,7 +21,7 @@ import { handleAdminCurriculumRequest } from '../api/admin/curriculum';
 import { handleAdminOverviewRequest } from '../api/admin/overview';
 import { handleAdminStudentsRequest } from '../api/admin/students';
 import { invalidateOfficialCurriculumCache } from '../server-lib/curriculum-store';
-import { SUBJECTS, MILESTONES } from '../src/app/core/data/curriculum.data';
+import { getOtherResourceSuggestions, MILESTONES, SUBJECTS } from '../src/app/core/data/curriculum.data';
 import type {
   AdminCurriculumResponse,
   MilestoneItem,
@@ -1275,3 +1275,174 @@ test('CMS Remediation K & L: Published cache invalidation, ?fresh=1 bypass, boun
   assert.match(sql, /set\s+search_path\s*=\s*''/i);
   assert.equal(/\b(drop\s+table|truncate)\b/i.test(sql), false);
 });
+
+// =====================================================================
+// PRIORITY 4 TEST 13: BASELINE RESOURCE SYNC & CURRICULUM LINK QUALITY
+// =====================================================================
+
+test('CMS Remediation M: syncBaselineResources syncs official resources/exercises, restores missing rows, preserves custom lessons & archive/sort state, and logs audit', async () => {
+  const db = createCmsDb();
+  await runCmsServer(db, async (baseUrl) => {
+    await postCms(baseUrl, { action: 'seedBaseline' });
+    db.state.auditLogs.length = 0;
+
+    // Create a custom lesson to verify custom content is never overwritten
+    const customRes = await postCms(baseUrl, {
+      action: 'createLesson',
+      trackId: 'js',
+      levelId: 'js1',
+      id: 'js1-custom-lab',
+      title: 'Custom Lab Lesson',
+      difficulty: 'Beginner',
+      mainResources: {
+        ar: [{ title: 'Custom AR', url: 'https://example.com/ar' }],
+        en: [{ title: 'Custom EN', url: 'https://example.com/en' }],
+      },
+      exercises: [{ title: 'Custom Ex', url: 'https://example.com/ex' }],
+    });
+    assert.equal(customRes.status, 200);
+
+    // Mutate an official baseline lesson to stale links, archive another, and remove one baseline lesson
+    const js11Row = db.state.lessons.find((l) => l['id'] === 'js1-1');
+    assert.ok(js11Row);
+    js11Row['main_resources'] = {
+      ar: [{ id: 'stale-ar', title: 'Stale AR', url: 'https://stale.example.com/ar' }],
+      en: [{ id: 'stale-en', title: 'Stale EN', url: 'https://stale.example.com/en' }],
+    };
+    js11Row['exercises'] = [{ id: 'stale-ex', title: 'Stale Ex', url: 'https://stale.example.com/ex' }];
+
+    await postCms(baseUrl, { action: 'archiveLesson', lessonId: 'js1-2' }, 'PATCH');
+    db.state.lessons = db.state.lessons.filter((l) => l['id'] !== 'ps3-4');
+    db.state.auditLogs.length = 0;
+
+    const syncRes = await postCms(baseUrl, { action: 'syncBaselineResources' });
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncRes.json['ok'], true);
+    assert.equal(syncRes.json['insertedMissingLessons'], 1);
+    assert.equal(syncRes.json['auditLogged'], true);
+
+    // Verify stale baseline lesson received latest official resources & exercises
+    const syncedJs11 = db.state.lessons.find((l) => l['id'] === 'js1-1');
+    const officialJs11 = SUBJECTS[0].levels[0].lessons[0];
+    assert.deepEqual(syncedJs11?.['main_resources'], officialJs11.mainResources);
+    assert.deepEqual(syncedJs11?.['exercises'], officialJs11.exercises);
+
+    // Verify missing baseline lesson restored
+    assert.ok(db.state.lessons.some((l) => l['id'] === 'ps3-4'));
+
+    // Verify archive state & custom lesson preserved
+    const archivedJs12 = db.state.lessons.find((l) => l['id'] === 'js1-2');
+    assert.equal(archivedJs12?.['is_archived'], true);
+    const customRow = db.state.lessons.find((l) => l['id'] === 'js1-custom-lab');
+    assert.equal(customRow?.['title'], 'Custom Lab Lesson');
+
+    // Verify audit log recorded
+    assert.equal(
+      db.state.auditLogs.some((log) => log['action'] === 'curriculum.baseline.resources_synced'),
+      true,
+    );
+  });
+});
+
+test('Curriculum Quality Guard: Official lessons preserve checklist/exercise invariants, legacyIds, and exclude generic or login-gated links', () => {
+  const bannedGenericIds = new Set([
+    'ar-elzero-js-playlist',
+    'ar-tarmeez-js',
+    'ar-abdelrahman-js',
+    'ar-elzero-ts',
+    'ar-adel-ds',
+    'ar-desouki-ds',
+    'ar-abuhadhoud-alg1',
+    'ar-mostafa-saad-yt',
+    'ar-mostafa-saad-gh',
+    'ar-jsinfo-home',
+    'ar-hsoub-wiki-js',
+    'ar-hsoub-wiki-ts',
+    'ar-hsoub-academy-js',
+    'ar-hsoub-academy-dsa',
+    'en-fcc-js',
+    'en-netninja-js',
+    'en-namaste-js-1',
+    'en-abdulbari-alg',
+    'en-fcc-dsa',
+    'en-neetcode-roadmap',
+    'en-neetcode-trees',
+    'en-neetcode-graphs',
+    'en-alg-visualizer',
+    'en-w3-js-home',
+    'en-w3-ts-home',
+    'en-w3-dsa-home',
+  ]);
+
+  let totalLessons = 0;
+  let totalChk = 0;
+  let totalEx = 0;
+
+  for (const subj of SUBJECTS) {
+    for (const lvl of subj.levels) {
+      for (const les of lvl.lessons) {
+        totalLessons++;
+        totalChk += les.completionChecklist.length;
+        totalEx += les.exercises.length;
+
+        const ar = les.mainResources?.ar || [];
+        const en = les.mainResources?.en || [];
+        assert.ok(ar[0]?.legacyIds?.length, `${les.id} must preserve mainResources.ar[0].legacyIds`);
+        assert.ok(en[0]?.legacyIds?.length, `${les.id} must preserve mainResources.en[0].legacyIds`);
+        assert.ok(en[1]?.legacyIds?.length, `${les.id} must preserve mainResources.en[1].legacyIds`);
+
+        for (const r of [...ar, ...en]) {
+          assert.equal(
+            bannedGenericIds.has(r.id),
+            false,
+            `${les.id} must not reference generic resource ${r.id}`,
+          );
+          assert.match(r.url, /^https:\/\//, `${les.id} resource ${r.id} must be HTTPS`);
+          assert.equal(
+            /neetcode\.io\/problems|hackerrank\.com/i.test(r.url),
+            false,
+            `${les.id} resource ${r.id} must not require login: ${r.url}`,
+          );
+          assert.notEqual(
+            r.url,
+            'https://pythontutor.com/javascript.html',
+            `${les.id} resource ${r.id} must preload topic code on Python Tutor`,
+          );
+        }
+
+        for (const ex of les.exercises) {
+          assert.match(ex.url, /^https:\/\//, `${les.id} exercise ${ex.id} must be HTTPS`);
+          assert.equal(
+            /neetcode\.io\/problems|hackerrank\.com/i.test(ex.url),
+            false,
+            `${les.id} exercise ${ex.id} must not require login: ${ex.url}`,
+          );
+          assert.notEqual(
+            ex.url,
+            'https://pythontutor.com/javascript.html',
+            `${les.id} exercise ${ex.id} must preload topic code on Python Tutor`,
+          );
+        }
+      }
+    }
+  }
+
+  assert.equal(totalLessons, 74);
+  assert.equal(totalChk, 236);
+  assert.equal(totalEx, 225);
+  assert.equal(getOtherResourceSuggestions(SUBJECTS[0].levels[0].lessons[0]).length, 20);
+
+  const psSuggestions = getOtherResourceSuggestions(SUBJECTS[4].levels[0].lessons[0], 'ps');
+  assert.equal(
+    psSuggestions.some((r) => /hackerrank\.com/i.test(r.url)),
+    false,
+    'Problem Solving suggestions should not contain login-gated HackerRank links',
+  );
+  const dsSuggestions = getOtherResourceSuggestions(SUBJECTS[2].levels[0].lessons[0], 'ds');
+  assert.equal(
+    dsSuggestions.some((r) => r.url === 'https://www.geeksforgeeks.org/data-structures/'),
+    false,
+    'DSA suggestions should use canonical non-redirecting GeeksforGeeks URL',
+  );
+});
+

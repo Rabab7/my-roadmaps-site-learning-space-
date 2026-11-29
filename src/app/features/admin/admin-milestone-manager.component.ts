@@ -46,7 +46,7 @@ export interface SelectableLessonOption {
   selector: 'app-admin-milestone-manager',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(document:keydown.escape)': 'closeEditor()',
+    '(document:keydown.escape)': 'onEscapeKey()',
   },
   template: `
     <section class="admin-panel admin-cms-milestones-panel" aria-label="Roadmap Milestones Manager">
@@ -136,6 +136,7 @@ export interface SelectableLessonOption {
                   <button
                     type="button"
                     class="step-mini-btn"
+                    [class.admin-warn-btn]="!ms.isArchived"
                     [disabled]="working() || busy()"
                     (click)="toggleArchive(ms)"
                   >
@@ -146,6 +147,7 @@ export interface SelectableLessonOption {
                     class="step-mini-btn admin-danger-btn"
                     [disabled]="working() || busy()"
                     (click)="deleteOrFallbackArchive(ms)"
+                    title="Delete milestone"
                   >
                     Delete
                   </button>
@@ -344,13 +346,16 @@ export interface SelectableLessonOption {
                 </div>
               }
               <div class="admin-selector-box">
-                <input
-                  type="search"
-                  [value]="requiredSearch()"
-                  (input)="requiredSearch.set($any($event.target).value)"
-                  placeholder="Search lessons across tracks to add as required..."
-                  aria-label="Search required lessons"
-                />
+                <label class="field-group admin-field-sm">
+                  <span>Filter Required Lessons</span>
+                  <input
+                    type="search"
+                    [value]="requiredSearch()"
+                    (input)="requiredSearch.set($any($event.target).value)"
+                    placeholder="Search lessons across tracks to add as required..."
+                    aria-label="Search required lessons"
+                  />
+                </label>
                 <div class="admin-selector-options">
                   @for (opt of filteredRequiredOptions(); track opt.id) {
                     <button
@@ -393,13 +398,16 @@ export interface SelectableLessonOption {
                 </div>
               }
               <div class="admin-selector-box">
-                <input
-                  type="search"
-                  [value]="recommendedSearch()"
-                  (input)="recommendedSearch.set($any($event.target).value)"
-                  placeholder="Search lessons to recommend..."
-                  aria-label="Search recommended lessons"
-                />
+                <label class="field-group admin-field-sm">
+                  <span>Filter Recommended Lessons</span>
+                  <input
+                    type="search"
+                    [value]="recommendedSearch()"
+                    (input)="recommendedSearch.set($any($event.target).value)"
+                    placeholder="Search lessons to recommend..."
+                    aria-label="Search recommended lessons"
+                  />
+                </label>
                 <div class="admin-selector-options">
                   @for (opt of filteredRecommendedOptions(); track opt.id) {
                     <button
@@ -469,14 +477,16 @@ export interface SelectableLessonOption {
                 </div>
 
                 <div class="admin-selector-box">
-                  <span class="admin-sublabel">Or Add Prerequisite Lesson</span>
-                  <input
-                    type="search"
-                    [value]="prereqLessonSearch()"
-                    (input)="prereqLessonSearch.set($any($event.target).value)"
-                    placeholder="Filter lessons..."
-                    aria-label="Search prerequisite lessons"
-                  />
+                  <label class="field-group admin-field-sm">
+                    <span>Or Add Prerequisite Lesson</span>
+                    <input
+                      type="search"
+                      [value]="prereqLessonSearch()"
+                      (input)="prereqLessonSearch.set($any($event.target).value)"
+                      placeholder="Filter lessons..."
+                      aria-label="Search prerequisite lessons"
+                    />
+                  </label>
                   <div class="admin-selector-options">
                     @for (opt of filteredPrereqLessonOptions(); track opt.id) {
                       <button
@@ -565,6 +575,16 @@ export interface SelectableLessonOption {
           <footer class="admin-builder-footer">
             <span class="admin-subcopy">Saved milestones stay in draft until Publish Draft Release.</span>
             <div class="admin-row-actions">
+              @if (draft.mode === 'edit' && draft.milestoneId) {
+                <button
+                  type="button"
+                  class="secondary-btn admin-danger-btn"
+                  [disabled]="working() || busy()"
+                  (click)="deleteCurrentMilestone()"
+                >
+                  Delete Milestone
+                </button>
+              }
               <button type="button" class="secondary-btn" [disabled]="working()" (click)="closeEditor()">
                 Cancel
               </button>
@@ -801,6 +821,11 @@ export class AdminMilestoneManagerComponent {
     });
   }
 
+  onEscapeKey(): void {
+    if (this.store.confirmDialog().open || !this.editorDraft()) return;
+    this.closeEditor();
+  }
+
   closeEditor(): void {
     if (this.working()) return;
     this.editorDraft.set(null);
@@ -977,7 +1002,29 @@ export class AdminMilestoneManagerComponent {
     }
   }
 
-  async deleteOrFallbackArchive(ms: MilestoneItem): Promise<void> {
+  async deleteCurrentMilestone(): Promise<void> {
+    const d = this.editorDraft();
+    if (!d || d.mode !== 'edit' || !d.milestoneId) return;
+    const ms =
+      this.milestones().find((item) => item.id === d.milestoneId) ??
+      ({
+        id: d.milestoneId,
+        stage: d.stage,
+        title: d.title,
+        description: d.description,
+        target: d.target,
+        secondaryTarget: d.secondaryTarget,
+        next: d.next,
+        required: d.required,
+        recommended: d.recommended,
+        prerequisites: d.prerequisites,
+        skills: d.skills,
+        parallel: d.parallel,
+      } satisfies MilestoneItem);
+    await this.deleteOrFallbackArchive(ms, true);
+  }
+
+  async deleteOrFallbackArchive(ms: MilestoneItem, closeModalOnSuccess = false): Promise<void> {
     if (this.working()) return;
     const confirmed = await this.store.askConfirm(
       'Delete Draft Milestone?',
@@ -989,6 +1036,10 @@ export class AdminMilestoneManagerComponent {
     this.working.set(true);
     try {
       await this.adminApi.mutateCurriculum('deleteMilestone', { milestoneId: ms.id }, 'PATCH');
+      if (closeModalOnSuccess) {
+        this.editorDraft.set(null);
+        this.showValidationSummary.set(false);
+      }
       this.mutated.emit();
       this.store.showToast('Unpublished draft milestone deleted.', 'success');
     } catch (err) {
@@ -1000,6 +1051,10 @@ export class AdminMilestoneManagerComponent {
         );
         if (archiveOk) {
           await this.adminApi.mutateCurriculum('archiveMilestone', { milestoneId: ms.id }, 'PATCH');
+          if (closeModalOnSuccess) {
+            this.editorDraft.set(null);
+            this.showValidationSummary.set(false);
+          }
           this.mutated.emit();
           this.store.showToast('Milestone archived in draft.', 'success');
         }

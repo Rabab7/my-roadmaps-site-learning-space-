@@ -329,14 +329,14 @@ test('CurriculumStoreService initializes synchronously with static baseline and 
     const firstLesson = cs.subjects()[0].levels[0].lessons[0];
     assert.equal(firstLesson.id, 'js1-1');
     assert.equal(firstLesson.completionChecklist.length, 4);
-    assert.equal(firstLesson.exercises.length, 2);
+    assert.equal(firstLesson.exercises.length, 4);
     assert.equal(firstLesson.mainResources.ar.length, 4);
     assert.equal(firstLesson.mainResources.en.length, 5);
     assert.deepEqual(
       cs.getOtherResourceSuggestions(firstLesson),
       getOtherResourceSuggestions(firstLesson),
     );
-    assert.equal(cs.getOtherResourceSuggestions(firstLesson).length, 18);
+    assert.equal(cs.getOtherResourceSuggestions(firstLesson).length, 20);
 
     // Dynamic in-memory snapshot hook updates signals reactively without changing baseline data
     const synthetic = createSyntheticTrack('ai', 'ai1-1');
